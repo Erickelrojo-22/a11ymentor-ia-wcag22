@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>A11yMentor IA | Evaluación de accesibilidad web WCAG 2.2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="analysis.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido principal</a>
+  <div id="reading-guide" class="reading-guide" aria-hidden="true" hidden></div>
+
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <span aria-hidden="true" class="brand-mark">A</span>
+        <div>
+          <span class="brand-name">A11yMentor IA</span>
+          <span class="brand-sub">Evaluación de accesibilidad web · WCAG 2.2</span>
+        </div>
+      </div>
+
+      <div class="header-user" aria-label="Información de usuario">
+        <div class="user-badge" id="header-user-box">
+          <span class="user-label">Usuario:</span>
+          <strong id="header-user-name">Sin registrar</strong>
+          <span id="header-user-role" class="user-meta"></span>
+        </div>
+        <button id="header-user-action" type="button" class="secondary">Identificarse</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+  <main id="main" class="shell" tabindex="-1">
+    <section id="registration" class="intro" aria-labelledby="registration-title">
+      <div class="intro-copy">
+        <p class="kicker">Ingeniería de Software · Usabilidad y Accesibilidad</p>
+        <h1 id="registration-title" tabindex="-1">Evaluación de accesibilidad web con IA y WCAG 2.2</h1>
+        <p>Carga o pega el código HTML de tus formularios, selecciona los tipos de discapacidad a evaluar y genera un informe técnico con mejoras concretas basadas en WCAG 2.2.</p>
+        <div class="intro-details">
+          <h2>Recorridos rápidos de demostración</h2>
+          <p>Carga un perfil de prueba para comprobar cómo cambian los ajustes del menú flotante y los accesos rápidos, o registra tus propios datos.</p>
+          <div class="demo-controls">
+            <button id="demo-access" type="button" class="secondary">Ejemplo con baja visión</button>
+            <button id="demo-standard" type="button" class="secondary">Ejemplo sin discapacidad</button>
+          </div>
+          <p class="authors-note">Autores del proyecto: Moreira Bailón Erick Alexander · Ortiz García Carlos Luis</p>
+        </div>
+      </div>
+
+      <form id="profile-form" class="panel" novalidate>
+        <h2 id="profile-title">Registro de usuario</h2>
+        <p class="muted">Los datos personales permanecen en esta sesión local. Puedes usar un nombre o alias.</p>
+        <div class="errors" tabindex="-1" hidden></div>
+
+        <div class="field">
+          <label for="alias">Nombre o alias del usuario (obligatorio)</label>
+          <input id="alias" name="alias" maxlength="60" autocomplete="nickname" required>
+        </div>
+
+        <fieldset>
+          <legend>Condición o preferencia de accesibilidad personal (opcional)</legend>
+          <p class="hint" id="disability-help">Si lo deseas, indica tus necesidades para sugerir ajustes en el menú flotante.</p>
+          <div class="choices" aria-describedby="disability-help">
+            <label><input type="radio" name="disability" value="yes"> Con discapacidad / necesidad de apoyo</label>
+            <label><input type="radio" name="disability" value="no"> Sin discapacidad</label>
+            <label><input type="radio" name="disability" value="private" checked> Prefiero no indicar</label>
+          </div>
+        </fieldset>
+
+        <fieldset id="needs" hidden>
+          <legend>Tipo de apoyo personal requerido (puedes elegir varios)</legend>
+          <p class="hint">Activa automáticamente recomendaciones en el menú flotante de accesibilidad.</p>
+          <div class="choices compact grid-choices">
+            <label><input type="checkbox" name="needs" value="visual"> Visual / Baja visión</label>
+            <label><input type="checkbox" name="needs" value="hearing"> Auditiva</label>
+            <label><input type="checkbox" name="needs" value="motor"> Motriz</label>
+            <label><input type="checkbox" name="needs" value="cognitive"> Cognitiva</label>
+            <label><input type="checkbox" name="needs" value="speech"> Habla / Dictado por voz</label>
+            <label><input type="checkbox" name="needs" value="vestibular"> Vestibular / Fotosensible</label>
+          </div>
+        </fieldset>
+
+        <p id="profile-preview" class="hint"></p>
+
+        <div class="actions">
+          <button id="register" class="primary">Registrar y continuar</button>
+          <button id="cancel-edit" type="button" class="secondary" hidden>Cancelar edición</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="workspace" hidden>
+      <section class="workspace-head" aria-labelledby="workspace-title">
+        <div>
+          <p class="kicker">WCAG 2.2 · Niveles A / AA / AAA · WCAG-EM</p>
+          <h1 id="workspace-title">Evaluación de accesibilidad web</h1>
+          <p id="profile-line" class="muted"></p>
+        </div>
+        <aside class="user-card" aria-label="Panel del usuario en el margen derecho">
+          <div class="user-card-head">
+            <span class="user-pill">Usuario activo</span>
+            <strong id="workspace-user-alias">—</strong>
+          </div>
+          <p id="workspace-user-focus" class="hint">Evaluación integral WCAG 2.2</p>
+          <button id="edit-profile" type="button" class="secondary">Editar usuario</button>
+        </aside>
+      </section>
+
+      <div class="workspace-grid">
+        <aside class="rail">
+          <nav aria-label="Pasos de la evaluación">
+            <ol id="steps">
+              <li><button type="button" data-step="0"><span class="step-number">1</span><span>Definir alcance y discapacidades</span></button></li>
+              <li><button type="button" data-step="1"><span class="step-number">2</span><span>Cargar código (formularios)</span></button></li>
+              <li><button type="button" data-step="2"><span class="step-number">3</span><span>Seleccionar muestra y tarea</span></button></li>
+              <li><button type="button" data-step="3"><span class="step-number">4</span><span>Evaluar con IA (WCAG 2.2)</span></button></li>
+              <li><button type="button" data-step="4"><span class="step-number">5</span><span>Generar informe y mejoras</span></button></li>
+            </ol>
+          </nav>
+
+          <section class="rail-help" aria-labelledby="shortcuts-title">
+            <h2 id="shortcuts-title">Accesos rápidos</h2>
+            <ul id="shortcuts"></ul>
+          </section>
+        </aside>
+
+        <div id="work-content">
+          <!-- PASO 1 -->
+          <section class="panel stage" data-stage="0" aria-labelledby="scope-title">
+            <p class="kicker">Paso 1 de 5</p>
+            <h2 id="scope-title" tabindex="-1">Definir el alcance y tipos de discapacidad</h2>
+            <p class="muted">Configura el formulario o página a evaluar y selecciona los tipos de discapacidad que la IA priorizará con WCAG 2.2.</p>
+            <form id="scope-form" novalidate>
+              <div class="errors" tabindex="-1" hidden></div>
+              <div class="field-grid">
+                <div class="field">
+                  <label for="project">Formulario, página o sistema (obligatorio)</label>
+                  <input id="project" maxlength="100" placeholder="Ej. Formulario de contacto y registro" required>
+                </div>
+                <div class="field">
+                  <label for="version">Versión (obligatorio)</label>
+                  <input id="version" maxlength="40" placeholder="Ej. 1.0" required>
+                </div>
+              </div>
+
+              <fieldset>
+                <legend>Origen de los datos</legend>
+                <div class="choices horizontal-choices">
+                  <label><input type="radio" name="origin" value="demo" checked> Demostración</label>
+                  <label><input type="radio" name="origin" value="observed"> Observación de una persona</label>
+                </div>
+              </fieldset>
+
+              <fieldset id="eval-disabilities-fieldset">
+                <legend>Seleccionar tipo de discapacidad a evaluar (WCAG 2.2)</legend>
+                <p id="eval-disabilities-help" class="hint">Marca las categorías principales (Visual, Auditiva, Motriz) u otras adicionales para adaptar el análisis de la IA.</p>
+                <div class="mini-actions">
+                  <button type="button" id="select-core-disabilities" class="secondary btn-sm">Visual / Auditiva / Motriz</button>
+                  <button type="button" id="select-all-disabilities" class="secondary btn-sm">Seleccionar todas (más)</button>
+                </div>
+                <div class="choices grid-choices" aria-describedby="eval-disabilities-help">
+                  <label><input type="checkbox" name="evalDisability" value="visual" checked> Visual (baja visión, ceguera, daltonismo)</label>
+                  <label><input type="checkbox" name="evalDisability" value="hearing" checked> Auditiva (sordera, hipoacusia)</label>
+                  <label><input type="checkbox" name="evalDisability" value="motor" checked> Motriz (solo teclado, puntero limitado)</label>
+                  <label><input type="checkbox" name="evalDisability" value="cognitive"> Cognitiva (claridad, errores, memoria)</label>
+                  <label><input type="checkbox" name="evalDisability" value="speech"> Habla / Control por voz</label>
+                  <label><input type="checkbox" name="evalDisability" value="vestibular"> Vestibular / Fotosensibilidad</label>
+                </div>
+              </fieldset>
+
+              <div class="field">
+                <label for="environment">Navegador y ayudas técnicas (obligatorio)</label>
+                <input id="environment" maxlength="160" placeholder="Ej. Edge, teclado y lector de pantalla" required>
+              </div>
+              <div class="actions">
+                <button class="primary">Guardar alcance y continuar</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- PASO 2 -->
+          <section class="panel stage" data-stage="1" aria-labelledby="explore-title" hidden>
+            <p class="kicker">Paso 2 de 5</p>
+            <h2 id="explore-title" tabindex="-1">Cargar código HTML (formularios)</h2>
+            <p class="muted">Pega directamente el código de un formulario, sube un archivo .html/.htm o carga uno de los ejemplos incluidos. Todo se analiza localmente como código inerte.</p>
+            <form id="source-form" novalidate>
+              <div class="errors" tabindex="-1" hidden></div>
+
+              <div class="field">
+                <label for="source">Subir archivo HTML (.html o .htm, máx. 2 MB)</label>
+                <p id="source-help" class="hint">Al seleccionar un archivo, su código se cargará en el editor inferior para inspeccionarlo.</p>
+                <input id="source" type="file" accept=".html,.htm,text/html" aria-describedby="source-help">
+              </div>
+
+              <div class="field">
+                <span class="group-label">Ejemplos rápidos de formularios</span>
+                <div class="demo-controls">
+                  <button type="button" id="load-example" class="secondary">Formulario contacto (con errores)</button>
+                  <button type="button" id="load-complex-example" class="secondary">Formulario matrícula (Visual/Auditiva/Motriz)</button>
+                  <button type="button" id="load-clean-example" class="secondary">Formulario corregido (accesible)</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="source-code">Código HTML del formulario o página (puedes pegar o editar)</label>
+                <p id="source-code-help" class="hint">Puedes pegar fragmentos de formularios (&lt;form&gt;...&lt;/form&gt;) o documentos HTML completos.</p>
+                <textarea id="source-code" class="code-editor" rows="10" spellcheck="false" aria-describedby="source-code-help" placeholder="<!doctype html>&#10;<html lang=&quot;es&quot;>&#10;...&#10;<form>...</form>"></textarea>
+                <div class="code-toolbar">
+                  <button type="button" id="apply-pasted-code" class="secondary">Inspeccionar código escrito/pegado</button>
+                  <button type="button" id="clear-source-code" class="secondary">Limpiar código</button>
+                </div>
+              </div>
+
+              <p id="source-summary" class="callout" role="status">Carga un archivo, pega código HTML o elige un ejemplo para continuar.</p>
+
+              <div class="field">
+                <label for="inventory">Funcionalidad y estados identificados (opcional)</label>
+                <textarea id="inventory" rows="2" maxlength="500" placeholder="Ej. Formulario vacío, validación de errores y confirmación del envío"></textarea>
+              </div>
+              <div class="actions">
+                <button type="button" class="secondary back">Anterior</button>
+                <button class="primary">Confirmar fuente y continuar</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- PASO 3 -->
+          <section class="panel stage" data-stage="2" aria-labelledby="sample-title" hidden>
+            <p class="kicker">Paso 3 de 5</p>
+            <h2 id="sample-title" tabindex="-1">Seleccionar la muestra y tarea</h2>
+            <p class="callout" id="sample-source"></p>
+            <p>La muestra técnica abarca el código cargado. Define el recorrido completo del formulario y la condición que confirma el éxito.</p>
+            <form id="sample-form" novalidate>
+              <div class="errors" tabindex="-1" hidden></div>
+              <div class="field">
+                <label for="task">Tarea y recorrido completo (obligatorio)</label>
+                <textarea id="task" rows="2" maxlength="350" required placeholder="Ej. Navegar por el formulario con teclado, completar los campos y enviar."></textarea>
+              </div>
+              <div class="field">
+                <label for="success">Condición de éxito (obligatorio)</label>
+                <input id="success" maxlength="200" required placeholder="Ej. Identifica etiquetas, corrige errores y confirma el envío.">
+              </div>
+              <div class="actions">
+                <button type="button" class="secondary back">Anterior</button>
+                <button class="primary">Guardar muestra y continuar</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- PASO 4 -->
+          <section class="panel stage" data-stage="3" aria-labelledby="audit-title" hidden>
+            <p class="kicker">Paso 4 de 5</p>
+            <h2 id="audit-title" tabindex="-1">Evaluar con IA (WCAG 2.2)</h2>
+            <p id="audit-task" class="callout"></p>
+
+            <div class="callout ia-callout">
+              <strong>Motor IA de evaluación WCAG 2.2 por discapacidad</strong>
+              <p id="audit-focus-summary">Analiza etiquetas, nombres accesibles, contraste, orden de teclado, multimedia/subtítulos, autocompletado, estructura semántica y prevención de errores.</p>
+              <div id="live-ia-preview" class="ia-preview"></div>
+            </div>
+
+            <form id="audit-form" novalidate>
+              <div class="errors" tabindex="-1" hidden></div>
+              <fieldset>
+                <legend>Revisión manual complementaria</legend>
+                <p class="hint">Comprueba la interacción real en el navegador. Si no se evaluó un aspecto, déjalo en Pendiente.</p>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="keyboard">Teclado y foco (2.1.1, 2.4.7)</label>
+                    <select id="keyboard">
+                      <option>Pendiente</option>
+                      <option>Sin barrera observada</option>
+                      <option>Barrera observada</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="contrast">Contraste visual (1.4.3, 1.4.11)</label>
+                    <select id="contrast">
+                      <option>Pendiente</option>
+                      <option>Sin barrera observada</option>
+                      <option>Barrera observada</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="media-check">Audio, subtítulos y alertas (1.2.2, 1.3.3)</label>
+                    <select id="media-check">
+                      <option>Pendiente</option>
+                      <option>No aplica</option>
+                      <option>Sin barrera observada</option>
+                      <option>Barrera observada</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="manual-note">Evidencia de la revisión manual (obligatoria si marcas un resultado)</label>
+                  <textarea id="manual-note" maxlength="600" rows="2" placeholder="Ej. Al pulsar Tab el foco pasa por los campos y muestra borde visible."></textarea>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Mediciones de usabilidad observadas (opcional)</legend>
+                <p id="measure-help" class="hint">Si registras mediciones, completa los tres campos. Los aciertos no pueden superar a los intentos.</p>
+                <div class="field-grid metrics">
+                  <div class="field"><label for="attempts">Intentos</label><input id="attempts" type="number" min="1" max="100" step="1" aria-describedby="measure-help"></div>
+                  <div class="field"><label for="hits">Aciertos</label><input id="hits" type="number" min="0" max="100" step="1" aria-describedby="measure-help"></div>
+                  <div class="field"><label for="rating">Facilidad de 1 a 5</label><input id="rating" type="number" min="1" max="5" step="1" aria-describedby="measure-help"></div>
+                </div>
+              </fieldset>
+
+              <div class="actions">
+                <button type="button" class="secondary back">Anterior</button>
+                <button class="primary">Analizar y generar informe</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- PASO 5 -->
+          <section class="panel stage" data-stage="4" aria-labelledby="report-title" hidden>
+            <p class="kicker">Paso 5 de 5</p>
+            <h1 class="print-title">A11yMentor IA · Informe de Evaluación y Mejoras WCAG 2.2</h1>
+            <h2 id="report-title" tabindex="-1">Informe de hallazgos y plan de mejoras</h2>
+
+            <div class="report-filter-bar" id="report-filter-bar">
+              <label for="report-disability-filter">Filtrar hallazgos por discapacidad:</label>
+              <select id="report-disability-filter">
+                <option value="selected">Solo discapacidades seleccionadas</option>
+                <option value="all">Todas las reglas WCAG 2.2</option>
+                <option value="visual">Visual</option>
+                <option value="hearing">Auditiva</option>
+                <option value="motor">Motriz</option>
+                <option value="cognitive">Cognitiva</option>
+                <option value="speech">Habla / Voz</option>
+                <option value="vestibular">Vestibular / Fotosensible</option>
+              </select>
+            </div>
+
+            <div id="report"></div>
+
+            <div class="actions report-actions">
+              <button type="button" class="secondary back">Anterior</button>
+              <button type="button" id="print" class="primary">Imprimir o guardar PDF</button>
+              <button type="button" id="download-report" class="secondary">Descargar informe (.html)</button>
+              <button type="button" id="copy-improvements" class="secondary">Copiar plan de mejoras</button>
+              <button type="button" id="new-evaluation" class="secondary">Nueva evaluación</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Botón flotante de accesibilidad siempre visible -->
+  <div class="floating-a11y">
+    <button id="access-open" type="button" class="floating-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="access-dialog">
+      <span class="floating-icon" aria-hidden="true">♿</span>
+      <span>Menú flotante</span>
+      <span id="active-pref-count" class="floating-badge" aria-hidden="true">0</span>
+    </button>
+  </div>
+
+  <!-- Diálogo del menú flotante de accesibilidad (opciones generales) -->
+  <dialog id="access-dialog" class="floating-dialog" aria-labelledby="access-title">
+    <div class="dialog-header">
+      <div>
+        <p class="kicker">Opciones generales</p>
+        <h2 id="access-title">Menú flotante de accesibilidad</h2>
+      </div>
+      <button id="close-access" type="button" class="secondary" autofocus>Cerrar</button>
+    </div>
+
+    <p id="access-recommendation" class="callout">Puedes ajustar el tamaño, contraste, navegación y lectura en cualquier momento.</p>
+
+    <fieldset>
+      <legend>Tamaño de texto (50 % a 200 %)</legend>
+      <p class="hint">Permite reducir la vista compacta al 50 % o ampliar hasta el 200 % (WCAG 1.4.4).</p>
+      <div class="scale-controls" role="radiogroup" aria-label="Escala de texto">
+        <label class="scale-pill"><input type="radio" name="textScale" value="50"> <span>50 %</span></label>
+        <label class="scale-pill"><input type="radio" name="textScale" value="100" checked> <span>100 %</span></label>
+        <label class="scale-pill"><input type="radio" name="textScale" value="150"> <span>150 %</span></label>
+        <label class="scale-pill"><input type="radio" name="textScale" value="200"> <span>200 %</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Opciones generales de interfaz (Visual / Auditiva / Motriz / Cognitiva)</legend>
+      <div id="preference-options" class="choices"></div>
+    </fieldset>
+
+    <p id="access-storage" class="hint" role="status"></p>
+
+    <div class="actions">
+      <button id="reset-preferences" type="button" class="secondary">Restablecer opciones</button>
+      <button id="apply-profile" type="button" class="primary" hidden>Aplicar sugerencias del perfil</button>
+    </div>
+  </dialog>
+
+  <dialog id="new-dialog" aria-labelledby="new-title">
+    <h2 id="new-title">¿Comenzar otra evaluación?</h2>
+    <p>Se sustituirán los datos de la evaluación actual. Guarda o descarga el informe antes de continuar si deseas conservarlo.</p>
+    <div class="actions">
+      <button id="cancel-new" type="button" class="secondary" autofocus>Cancelar</button>
+      <button id="confirm-new" type="button" class="primary">Comenzar otra evaluación</button>
+    </div>
+  </dialog>
+</body>
+</html>
