@@ -6,13 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>A11yMentor IA | Evaluación de accesibilidad web WCAG 2.2</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=professional-1">
+  <link rel="stylesheet" href="styles.css?v=shared-profile-1">
+  <script src="perfil.js?v=shared-profile-1" defer></script>
   <script src="analysis.js" defer></script>
-  <script src="app.js?v=professional-1" defer></script>
+  <script src="app.js?v=shared-profile-1" defer></script>
 </head>
 <body class="professional">
   <a class="skip" href="#main">Saltar al contenido principal</a>
-  <div id="reading-guide" class="reading-guide" aria-hidden="true" hidden></div>
 
   <header class="header">
     <div class="header-inner">
@@ -28,9 +28,8 @@
         <div class="user-badge" id="header-user-box">
           <span class="user-label">Usuario:</span>
           <strong id="header-user-name">Sin registrar</strong>
-          <span id="header-user-role" class="user-meta"></span>
         </div>
-        <a class="secondary a11y-entry" href="auditoria.html">Auditar por URL</a>
+        <a id="go-home" class="secondary a11y-entry" href="#inicio" hidden>Inicio</a>
         <button id="header-user-action" type="button" class="secondary">Identificarse</button>
       </div>
     </div>
@@ -45,14 +44,13 @@
         <h1 id="registration-title" tabindex="-1">Evaluar la accesibilidad de un sitio</h1>
         <p>Audita una página publicada por su URL o revisa un documento HTML desde tu navegador.</p>
         <div class="intro-details">
-          <a class="primary a11y-entry professional-cta" href="auditoria.html">Iniciar auditoría por URL</a>
           <p class="authors-note">Autores del proyecto: Moreira Bailón Erick Alexander · Ortiz García Carlos Luis</p>
         </div>
       </div>
 
       <form id="profile-form" class="panel" novalidate>
-        <h2 id="profile-title">Revisar HTML</h2>
-        <p class="muted">Los datos personales permanecen en esta sesión local. Puedes usar un nombre o alias.</p>
+        <h2 id="profile-title">Registrar perfil de evaluación</h2>
+        <p class="muted">Usa un nombre o alias. Tu perfil se conserva en esta pestaña durante la sesión.</p>
         <div class="errors" tabindex="-1" hidden></div>
 
         <div class="field">
@@ -90,6 +88,23 @@
           <button id="cancel-edit" type="button" class="secondary" hidden>Cancelar edición</button>
         </div>
       </form>
+    </section>
+
+    <section id="mode-selection" class="mode-selection" aria-labelledby="mode-title" hidden>
+      <h1 id="mode-title" tabindex="-1">¿Qué quieres evaluar?</h1>
+      <p>Elige cómo quieres revisar la accesibilidad.</p>
+      <div class="mode-grid">
+        <article class="panel">
+          <h2>Auditar por URL</h2>
+          <p>Evalúa páginas públicas de un dominio autorizado.</p>
+          <div class="actions"><a class="primary a11y-entry professional-cta" href="auditoria.html">Iniciar auditoría por URL</a></div>
+        </article>
+        <article class="panel">
+          <h2>Revisar HTML</h2>
+          <p>Sube un archivo o pega el código HTML de una página o formulario.</p>
+          <div class="actions"><a class="secondary a11y-entry professional-cta" href="#revisar-html">Iniciar revisión de HTML</a></div>
+        </article>
+      </div>
     </section>
 
     <div id="workspace" hidden>
@@ -342,51 +357,6 @@
       </div>
     </div>
   </main>
-
-  <!-- Botón flotante de accesibilidad siempre visible -->
-  <div class="floating-a11y">
-    <button id="access-open" type="button" class="floating-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="access-dialog">
-      <span class="floating-icon" aria-hidden="true">♿</span>
-      <span>Menú flotante</span>
-      <span id="active-pref-count" class="floating-badge" aria-hidden="true">0</span>
-    </button>
-  </div>
-
-  <!-- Diálogo del menú flotante de accesibilidad (opciones generales) -->
-  <dialog id="access-dialog" class="floating-dialog" aria-labelledby="access-title">
-    <div class="dialog-header">
-      <div>
-        <p class="kicker">Opciones generales</p>
-        <h2 id="access-title">Menú flotante de accesibilidad</h2>
-      </div>
-      <button id="close-access" type="button" class="secondary" autofocus>Cerrar</button>
-    </div>
-
-    <p id="access-recommendation" class="callout">Puedes ajustar el tamaño, contraste, navegación y lectura en cualquier momento.</p>
-
-    <fieldset>
-      <legend>Tamaño de texto (50 % a 200 %)</legend>
-      <p class="hint">Permite reducir la vista compacta al 50 % o ampliar hasta el 200 % (WCAG 1.4.4).</p>
-      <div class="scale-controls" role="radiogroup" aria-label="Escala de texto">
-        <label class="scale-pill"><input type="radio" name="textScale" value="50"> <span>50 %</span></label>
-        <label class="scale-pill"><input type="radio" name="textScale" value="100" checked> <span>100 %</span></label>
-        <label class="scale-pill"><input type="radio" name="textScale" value="150"> <span>150 %</span></label>
-        <label class="scale-pill"><input type="radio" name="textScale" value="200"> <span>200 %</span></label>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Opciones generales de interfaz (Visual / Auditiva / Motriz / Cognitiva)</legend>
-      <div id="preference-options" class="choices"></div>
-    </fieldset>
-
-    <p id="access-storage" class="hint" role="status"></p>
-
-    <div class="actions">
-      <button id="reset-preferences" type="button" class="secondary">Restablecer opciones</button>
-      <button id="apply-profile" type="button" class="primary" hidden>Aplicar sugerencias del perfil</button>
-    </div>
-  </dialog>
 
   <dialog id="new-dialog" aria-labelledby="new-title">
     <h2 id="new-title">¿Comenzar otra evaluación?</h2>

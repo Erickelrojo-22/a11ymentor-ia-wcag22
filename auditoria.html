@@ -6,24 +6,30 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://a11ymentor-audit-api.onrender.com http://localhost:3030; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>Auditoría por URL con IA | A11yMentor</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=professional-1">
-  <script src="auditoria.js?v=professional-1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=shared-profile-1">
+  <script src="perfil.js?v=shared-profile-1" defer></script>
+  <script src="auditoria.js?v=shared-profile-1" defer></script>
 </head>
 <body class="professional">
   <a class="skip" href="#main">Saltar al contenido principal</a>
   <header class="header">
     <div class="header-inner">
-      <a class="professional-brand" href="auditoria.html">
+      <a class="professional-brand" href="index.html">
         <span class="brand-mark" aria-hidden="true">A</span>
         <span>A11yMentor IA</span>
       </a>
       <nav class="professional-nav" aria-label="Modos de evaluación">
+        <a href="index.html">Inicio</a>
         <a href="auditoria.html" aria-current="page">Auditar por URL</a>
-        <a href="index.html">Revisar HTML</a>
+        <a href="index.html#revisar-html">Revisar HTML</a>
       </nav>
+      <div class="user-badge" aria-label="Información de usuario">
+        <span class="user-label">Usuario:</span>
+        <strong id="header-user-name"></strong>
+      </div>
     </div>
   </header>
-  <main id="main" class="shell url-audit" tabindex="-1">
+  <main id="main" class="shell url-audit" tabindex="-1" hidden>
     <header class="audit-hero">
       <p class="kicker">Evaluación profesional · WCAG 2.2 A y AA</p>
       <h1>Auditoría de accesibilidad web</h1>

@@ -642,6 +642,17 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 .professional-cta { display: inline-block; text-decoration: none; }
 .professional .intro { align-items: start; }
 .professional .intro-copy > p:not(.kicker) { max-width: 38ch; }
+.mode-selection { max-width: 56rem; margin-inline: auto; }
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  margin-block-start: 1.25rem;
+}
+.mode-grid .panel { display: flex; flex-direction: column; }
+.mode-grid .panel > p { flex: 1; color: var(--muted); }
+.mode-grid .professional-cta { padding: .55rem .85rem; border: 1px solid; border-radius: .45rem; font-weight: 650; }
+.professional .user-badge strong { overflow-wrap: anywhere; min-width: 0; }
 .professional .url-audit { width: min(calc(100% - 2rem), 56rem); gap: 1.25rem; padding-block-start: clamp(1.5rem, 4vw, 3.2rem); }
 .audit-hero { padding-block-end: .4rem; }
 .audit-hero h1 { margin-block: .25rem .5rem; max-width: 25ch; font-size: clamp(1.85rem, 5vw, 3rem); line-height: 1.12; }

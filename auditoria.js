@@ -1,6 +1,17 @@
 "use strict";
 
 const el = id => document.getElementById(id);
+
+function requireProfile() {
+  const registered = Boolean(mentorAccess.currentProfile());
+  el("main").hidden = !registered;
+  if (!registered) location.replace("index.html");
+}
+
+requireProfile();
+window.addEventListener("pageshow", event => {
+  if (event.persisted) requireProfile();
+});
 const form = el("url-audit-form");
 const urls = el("audit-urls");
 const status = el("url-status");

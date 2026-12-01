@@ -14,34 +14,6 @@ const forms = ["scope-form", "source-form", "sample-form", "audit-form"].map($);
 const stages = [...document.querySelectorAll("[data-stage]")];
 const stepButtons = [...document.querySelectorAll("[data-step]")];
 
-const preferences = {
-  contrast: { label: "Contraste reforzado (AAA)", style: "high-contrast" },
-  dark: { label: "Modo oscuro / baja luminancia", style: "dark-mode" },
-  spacing: { label: "Espaciado de lectura (WCAG 1.4.12)", style: "wide-spacing" },
-  dyslexia: { label: "Tipografía legible / apoyo dislexia", style: "dyslexia-font" },
-  focus: { label: "Foco reforzado (WCAG 2.4.13)", style: "strong-focus" },
-  targets: { label: "Controles de al menos 44 × 44 px (WCAG 2.5.5)", style: "big-targets" },
-  motion: { label: "Reducir movimiento (WCAG 2.3.3)", style: "reduced-motion" },
-  guide: { label: "Guía de lectura horizontal", style: "reading-guide-active" },
-  captions: { label: "Avisos en texto sin audio (apoyo auditivo)", style: "visual-alerts" }
-};
-
-const scaleClasses = {
-  "50": "scale-50",
-  "100": "",
-  "150": "scale-150",
-  "200": "large-text"
-};
-
-const needsSettings = {
-  visual: { scale: "200", toggles: ["contrast", "focus"] },
-  hearing: { scale: "100", toggles: ["captions"] },
-  motor: { scale: "100", toggles: ["focus", "targets"] },
-  cognitive: { scale: "100", toggles: ["spacing", "dyslexia", "guide", "motion"] },
-  speech: { scale: "100", toggles: ["focus", "targets"] },
-  vestibular: { scale: "100", toggles: ["motion"] }
-};
-
 const needLabels = {
   visual: "Visual",
   hearing: "Auditiva",
@@ -51,11 +23,8 @@ const needLabels = {
   vestibular: "Vestibular"
 };
 
-const preferenceKey = "a11ymentor.wcag22.ajustes.v2";
-const preferenceInputs = new Map();
-
-let prefState = readSettings();
-let profile = null;
+let profile = mentorAccess.currentProfile();
+let returnAfterEdit = null;
 let step = 0;
 let unlocked = 0;
 let source = null;
@@ -68,19 +37,6 @@ function createId() {
   return "EV-" + Date.now().toString(36).toUpperCase();
 }
 
-function readSettings() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(preferenceKey));
-    const scale = ["50", "100", "150", "200"].includes(stored?.scale) ? stored.scale : "100";
-    const toggles = new Set(
-      Object.keys(preferences).filter(key => Array.isArray(stored?.toggles) && stored.toggles.includes(key))
-    );
-    return { scale, toggles };
-  } catch {
-    return { scale: "100", toggles: new Set() };
-  }
-}
-
 function announce(message) {
   $("notice").textContent = message;
 }
@@ -89,84 +45,20 @@ function selectedEvalDisabilities() {
   return [...document.querySelectorAll('input[name="evalDisability"]:checked')].map(input => input.value);
 }
 
-function updateSettings() {
-  for (const cls of Object.values(scaleClasses)) {
-    if (cls) document.documentElement.classList.remove(cls);
-  }
-  const activeScaleClass = scaleClasses[prefState.scale];
-  if (activeScaleClass) document.documentElement.classList.add(activeScaleClass);
-
-  for (const radio of document.querySelectorAll('input[name="textScale"]')) {
-    radio.checked = radio.value === prefState.scale;
-  }
-
-  for (const [key, preference] of Object.entries(preferences)) {
-    const active = prefState.toggles.has(key);
-    document.documentElement.classList.toggle(preference.style, active);
-    if (preferenceInputs.has(key)) preferenceInputs.get(key).checked = active;
-  }
-
-  $("reading-guide").hidden = !prefState.toggles.has("guide");
-  const activeCount = prefState.toggles.size + (prefState.scale !== "100" ? 1 : 0);
-  $("active-pref-count").textContent = String(activeCount);
-}
-
-function saveSettings() {
-  updateSettings();
-  try {
-    localStorage.setItem(preferenceKey, JSON.stringify({
-      scale: prefState.scale,
-      toggles: [...prefState.toggles]
-    }));
-  } catch {
-    $("access-storage").textContent = "Estos ajustes se conservan hasta que cierres o recargues la página.";
-  }
-}
-
 function chosenNeeds() {
   return [...$("needs").querySelectorAll("input:checked")].map(input => input.value);
-}
-
-function suggested(needs) {
-  const toggles = new Set();
-  let scale = "100";
-  for (const need of needs) {
-    const rec = needsSettings[need];
-    if (!rec) continue;
-    if (Number(rec.scale) > Number(scale)) scale = rec.scale;
-    for (const t of rec.toggles) toggles.add(t);
-  }
-  return { scale, toggles: [...toggles] };
-}
-
-function updateHeaderUser() {
-  if (!profile) {
-    $("header-user-name").textContent = "Sin registrar";
-    $("header-user-role").textContent = "";
-    $("header-user-action").textContent = "Identificarse";
-    return;
-  }
-  const details = profile.needs.map(need => needLabels[need]);
-  $("header-user-name").textContent = profile.alias;
-  $("header-user-role").textContent = details.length ? "· " + details.join(", ") : "· Evaluador";
-  $("header-user-action").textContent = "Cambiar usuario";
 }
 
 function showProfileOptions() {
   const wantsSupport = new FormData($("profile-form")).get("disability") === "yes";
   $("needs").hidden = !wantsSupport;
-  const proposal = wantsSupport ? suggested(chosenNeeds()) : { scale: "100", toggles: [] };
-  const parts = [];
-  if (proposal.scale !== "100") parts.push("Texto al " + proposal.scale + " %");
-  for (const t of proposal.toggles) parts.push(preferences[t].label);
+  const parts = wantsSupport ? mentorAccess.describeNeeds(chosenNeeds()) : [];
   $("profile-preview").textContent = parts.length
     ? "Ajustes sugeridos en el menú flotante: " + parts.join(", ") + "."
     : "";
 }
 
 function renderProfile() {
-  updateHeaderUser();
-  const proposal = suggested(profile.needs);
   const details = profile.needs.map(need => needLabels[need]);
   $("profile-line").textContent = profile.alias + " · Profesional evaluador" +
     (details.length ? " · Apoyo: " + details.join(", ") : "");
@@ -175,24 +67,6 @@ function renderProfile() {
   $("workspace-user-focus").textContent = evalFocus
     ? "Enfoque WCAG 2.2: " + evalFocus
     : "Enfoque WCAG 2.2: Integral";
-
-  const recParts = [];
-  if (proposal.scale !== "100") recParts.push("Texto al " + proposal.scale + " %");
-  for (const key of proposal.toggles) recParts.push(preferences[key].label);
-
-  const menuText = recParts.length
-    ? "Tu perfil recomienda: " + recParts.join(", ") + "."
-    : "Tu perfil está listo. Puedes ajustar cualquier opción general en este menú flotante.";
-  $("access-recommendation").textContent = menuText +
-    (profile.needs.includes("hearing") ? " Todas las alertas, guías y resultados se presentan en texto sin depender de audio." : "");
-  $("apply-profile").hidden = recParts.length === 0;
-
-  for (const [key, input] of preferenceInputs) {
-    const note = input.parentElement.querySelector("span");
-    const isSuggested = proposal.toggles.includes(key);
-    note.textContent = preferences[key].label + (isSuggested ? " (sugerido)" : "");
-    note.toggleAttribute("data-suggested", isSuggested);
-  }
 
   const links = [];
   const addLink = (label, action) => {
@@ -204,37 +78,47 @@ function renderProfile() {
     links.push(item);
   };
   if (profile.needs.length) {
-    addLink("Ajustes sugeridos", () => openAccess(document.activeElement));
+    addLink("Ajustes sugeridos", () => mentorAccess.openAccess(document.activeElement));
     addLink("Ir al paso actual", () => stages[step].querySelector("h2").focus());
   } else {
     addLink("Ir al paso actual", () => stages[step].querySelector("h2").focus());
-    addLink("Abrir menú flotante", () => openAccess(document.activeElement));
+    addLink("Abrir menú flotante", () => mentorAccess.openAccess(document.activeElement));
   }
   $("shortcuts").replaceChildren(...links);
 }
 
-function showRegistration(edit) {
-  $("workspace").hidden = true;
-  $("registration").hidden = false;
-  $("profile-title").textContent = edit ? "Editar usuario y apoyos" : "Revisar HTML";
-  $("register").textContent = edit ? "Guardar usuario" : "Registrar y continuar";
-  $("cancel-edit").hidden = !edit;
-  document.querySelector(".intro-details").hidden = edit;
-  if (edit && profile) {
-    $("alias").value = profile.alias;
-    $("profile-form").querySelector('[name="disability"][value="' + profile.disability + '"]').checked = true;
-    for (const input of $("needs").querySelectorAll("input")) input.checked = profile.needs.includes(input.value);
+function showScreen(screen, focus = true) {
+  $("registration").hidden = screen !== "registration";
+  $("mode-selection").hidden = screen !== "chooser";
+  $("workspace").hidden = screen !== "workspace";
+  $("go-home").hidden = !profile || screen === "chooser";
+  $("header-user-action").textContent = profile ? "Editar usuario" : "Identificarse";
+  if (screen === "workspace") {
+    renderProfile();
+    showStep(step, focus);
+  } else if (screen === "chooser" && focus) {
+    $("mode-title").focus();
   }
+}
+
+function showRegistration() {
+  returnAfterEdit = $("workspace").hidden ? "chooser" : "workspace";
+  $("profile-title").textContent = "Editar usuario y apoyos";
+  $("register").textContent = "Guardar usuario";
+  $("cancel-edit").hidden = false;
+  $("alias").value = profile.alias;
+  $("profile-form").querySelector('[name="disability"][value="' + profile.disability + '"]').checked = true;
+  for (const input of $("needs").querySelectorAll("input")) input.checked = profile.needs.includes(input.value);
   clearErrors($("profile-form"));
   showProfileOptions();
+  showScreen("registration");
   $("alias").focus();
 }
 
-function showWorkspace() {
-  $("registration").hidden = true;
-  $("workspace").hidden = false;
-  renderProfile();
-  showStep(step);
+function showRequestedScreen(focus) {
+  returnAfterEdit = null;
+  const screen = !profile ? "registration" : location.hash === "#revisar-html" ? "workspace" : "chooser";
+  showScreen(screen, focus);
 }
 
 function submitProfile(event) {
@@ -243,95 +127,17 @@ function submitProfile(event) {
   if (!showErrors(form, [[!value("alias"), "alias", "Escribe el nombre o alias del usuario."]])) return;
   const disability = new FormData(form).get("disability");
   const needs = disability === "yes" ? chosenNeeds() : [];
-  const previous = profile;
+  const editing = Boolean(profile);
   profile = { alias: value("alias"), disability, needs };
+  const stored = mentorAccess.saveProfile(profile);
 
-  const proposal = suggested(needs);
-  const prevProposal = suggested(previous?.needs || []);
-  if ((proposal.scale !== prevProposal.scale || proposal.toggles.join() !== prevProposal.toggles.join()) &&
-      (proposal.scale !== "100" || proposal.toggles.length)) {
-    if (proposal.scale !== "100") prefState.scale = proposal.scale;
-    for (const key of proposal.toggles) prefState.toggles.add(key);
-    saveSettings();
-  }
-
-  if (needs.length) {
-    for (const cb of document.querySelectorAll('input[name="evalDisability"]')) {
-      if (needs.includes(cb.value)) cb.checked = true;
-    }
-  }
-
-  showWorkspace();
-  announce(previous ? "Usuario actualizado." : "Usuario registrado. Paso 1 disponible.");
-}
-
-let accessInvoker;
-function openAccess(invoker) {
-  accessInvoker = invoker;
-  $("access-open").setAttribute("aria-expanded", "true");
-  $("access-dialog").showModal();
-}
-
-function initAccessibility() {
-  for (const [key, preference] of Object.entries(preferences)) {
-    const label = make("label");
-    const input = make("input");
-    input.type = "checkbox";
-    input.id = "preference-" + key;
-    input.addEventListener("change", () => {
-      if (input.checked) {
-        if (key === "contrast") prefState.toggles.delete("dark");
-        if (key === "dark") prefState.toggles.delete("contrast");
-        prefState.toggles.add(key);
-      } else {
-        prefState.toggles.delete(key);
-      }
-      saveSettings();
-    });
-    label.append(input, make("span", preference.label));
-    $("preference-options").append(label);
-    preferenceInputs.set(key, input);
-  }
-
-  for (const radio of document.querySelectorAll('input[name="textScale"]')) {
-    radio.addEventListener("change", () => {
-      if (radio.checked) {
-        prefState.scale = radio.value;
-        $("access-storage").textContent = "Escala de texto ajustada al " + radio.value + " %.";
-        saveSettings();
-      }
-    });
-  }
-
-  updateSettings();
-  $("access-open").addEventListener("click", event => openAccess(event.currentTarget));
-  $("close-access").addEventListener("click", () => $("access-dialog").close());
-  $("access-dialog").addEventListener("close", () => {
-    $("access-open").setAttribute("aria-expanded", "false");
-    accessInvoker?.focus();
-  });
-
-  $("reset-preferences").addEventListener("click", () => {
-    prefState.scale = "100";
-    prefState.toggles.clear();
-    $("access-storage").textContent = "Opciones generales restablecidas al 100 %.";
-    saveSettings();
-  });
-
-  $("apply-profile").addEventListener("click", () => {
-    if (!profile) return;
-    const proposal = suggested(profile.needs);
-    if (proposal.scale !== "100") prefState.scale = proposal.scale;
-    for (const key of proposal.toggles) prefState.toggles.add(key);
-    $("access-storage").textContent = "Sugerencias del usuario aplicadas.";
-    saveSettings();
-  });
-
-  document.addEventListener("pointermove", event => {
-    if (!prefState.toggles.has("guide")) return;
-    const guide = $("reading-guide");
-    guide.style.top = Math.max(0, event.clientY - 18) + "px";
-  });
+  const destination = returnAfterEdit || "chooser";
+  returnAfterEdit = null;
+  if (!editing && location.hash === "#revisar-html") history.replaceState(null, "", "#inicio");
+  showScreen(destination);
+  announce(stored
+    ? editing ? "Usuario actualizado." : "Usuario registrado. Elige el tipo de evaluación."
+    : "Perfil activo en esta página. Para continuar por URL, habilita el almacenamiento del navegador.");
 }
 
 function clearErrors(form) {
@@ -404,13 +210,13 @@ function updateLiveIAPreview() {
     `Revisión preliminar de HTML: ${evaluation.findings.length} alertas, ${evaluation.checkedCount} comprobaciones de código superadas y ${evaluation.pendingCount} reglas que requieren verificación.`;
 }
 
-function showStep(next) {
+function showStep(next, focus = true) {
   step = next;
   stages.forEach((stage, index) => { stage.hidden = index !== next; });
   navState();
   announce("");
   if (next === 3) updateLiveIAPreview();
-  stages[next].querySelector("h2").focus();
+  if (focus) stages[next].querySelector("h2").focus();
 }
 
 function advance(next) {
@@ -911,18 +717,27 @@ function restart() {
   announce("Nueva evaluación iniciada.");
 }
 
-initAccessibility();
 useForms();
-updateHeaderUser();
+showRequestedScreen(false);
 
 $("profile-form").addEventListener("change", showProfileOptions);
 $("profile-form").addEventListener("submit", submitProfile);
-$("edit-profile").addEventListener("click", () => showRegistration(true));
+$("edit-profile").addEventListener("click", showRegistration);
 $("header-user-action").addEventListener("click", () => {
-  if (profile) showRegistration(true);
+  if (returnAfterEdit) $("alias").focus();
+  else if (profile) showRegistration();
   else $("alias").focus();
 });
-$("cancel-edit").addEventListener("click", showWorkspace);
+$("cancel-edit").addEventListener("click", () => {
+  showScreen(returnAfterEdit);
+  returnAfterEdit = null;
+});
+window.addEventListener("hashchange", () => showRequestedScreen(true));
+window.addEventListener("pageshow", event => {
+  if (!event.persisted) return;
+  profile = mentorAccess.currentProfile();
+  showRequestedScreen(false);
+});
 stepButtons.forEach((button, index) => button.addEventListener("click", () => showStep(index)));
 document.querySelectorAll(".back").forEach(button => button.addEventListener("click", () => showStep(step - 1)));
 $("report-disability-filter").addEventListener("change", filterReportFindings);
