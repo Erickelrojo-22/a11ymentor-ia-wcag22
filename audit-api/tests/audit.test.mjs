@@ -47,13 +47,15 @@ test("Chromium y axe detectan barreras renderizadas y confirman el resultado en 
     body: await readFile(new URL(url.pathname.split("/").at(-1), fixtures))
   });
   try {
-    const before = await scanPage(browser, "https://demo.example/formulario-inicial.html", "desktop", hosts, transport);
-    const after = await scanPage(browser, "https://demo.example/formulario-corregido.html", "desktop", hosts, transport);
-    const error = await scanPage(browser, "https://demo.example/formulario-con-error.html", "mobile", hosts, transport);
+    const before = await scanPage(browser, "https://demo.example/formulario-inicial.html", "desktop", hosts, { transport });
+    const after = await scanPage(browser, "https://demo.example/formulario-corregido.html", "desktop", hosts, { transport, state: "details" });
+    const error = await scanPage(browser, "https://demo.example/formulario-con-error.html", "mobile", hosts, { transport });
     const failed = new Set(before.findings.filter(item => item.status === "violation").map(item => item.rule));
     assert.ok(failed.has("color-contrast"));
     assert.ok(failed.has("button-name"));
     assert.ok(failed.has("label"));
+    assert.equal(before.findings.find(item => item.rule === "color-contrast").contrast.minimum, 4.5);
+    assert.equal(after.expanded, 1);
     assert.equal(after.counts.violations, 0);
     assert.equal(error.counts.violations, 0);
   } finally {
