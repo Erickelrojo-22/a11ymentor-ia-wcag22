@@ -594,4 +594,6 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 @media print {
   .url-audit > section:not(#url-results-section), .url-audit #url-results-section .report-filter-bar { display: none; }
   .url-audit details { break-inside: avoid; }
+  .url-audit details textarea { display: none; }
+  .url-audit details .print-title { white-space: pre-wrap; }
 }

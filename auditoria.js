@@ -83,9 +83,9 @@ function renderComparison() {
     block.append(create("h3", "Comparación con la referencia"),
       create("p", previous.url + " → " + scan.url));
     container.append(block);
-    if (previous.profile !== scan.profile || previous.truncated || scan.truncated ||
+    if (previous.profile !== scan.profile || (previous.state || "loaded") !== (scan.state || "loaded") || previous.truncated || scan.truncated ||
         previous.engine?.version !== scan.engine?.version) {
-      block.append(create("p", "Usa el mismo perfil y la misma versión del motor. Los informes con resultados resumidos requieren revisión manual."));
+      block.append(create("p", "Usa el mismo perfil, estado y versión del motor. Los informes con resultados resumidos requieren revisión manual."));
       continue;
     }
     const delta = compareFindings(previous, scan);
@@ -125,6 +125,28 @@ function renderFinding(list, finding, recommendations) {
   list.append(entry);
 }
 
+function manualReview(scan, index) {
+  const review = create("details");
+  const list = create("ul");
+  const id = "manual-evidence-" + (index + 1);
+  const label = create("label", "Evidencia de revisión manual");
+  label.htmlFor = id;
+  const evidence = create("textarea");
+  evidence.id = id;
+  evidence.rows = 3;
+  evidence.maxLength = 1500;
+  evidence.value = scan.manualEvidence || "";
+  const printed = create("p", evidence.value, "print-title");
+  evidence.addEventListener("input", () => {
+    scan.manualEvidence = evidence.value;
+    printed.textContent = evidence.value;
+  });
+  for (const item of scan.manual) list.append(create("li", item));
+  review.open = Boolean(evidence.value);
+  review.append(create("summary", "Pruebas que requieren revisión manual"), list, label, evidence, printed);
+  return review;
+}
+
 function renderResults() {
   const results = el("url-results");
   results.replaceChildren();
@@ -136,7 +158,7 @@ function renderResults() {
   };
   el("ia-status").textContent = messages[latest.ai.status];
   const recommendations = new Map(latest.ai.recommendations.map(advice => [advice.findingId, advice]));
-  for (const scan of latest.scans) {
+  for (const [index, scan] of latest.scans.entries()) {
     const section = create("section", "", "url-page-result");
     section.append(create("h3", scan.url));
     results.append(section);
@@ -146,6 +168,7 @@ function renderResults() {
     }
     section.append(create("p", scan.viewport.width + " × " + scan.viewport.height + " · " + dateLabel(scan.checkedAt) +
       " · " + scan.engine.name + " " + scan.engine.version, "hint"));
+    if (scan.state === "details") section.append(create("p", "Secciones desplegables abiertas para la evaluación: " + scan.expanded + "."));
     section.append(create("p", scan.counts.violations + " reglas con fallos · " + scan.counts.passed +
       " reglas con comprobaciones superadas · " + scan.counts.review + " pendientes de verificar · " +
       scan.counts.inapplicable + " sin elementos aplicables."));
@@ -167,12 +190,7 @@ function renderResults() {
       for (const finding of matches) renderFinding(list, finding, recommendations);
       section.append(list);
     }
-    const manual = create("details");
-    manual.append(create("summary", "Pruebas que requieren revisión manual"));
-    const list = create("ul");
-    for (const label of scan.manual) list.append(create("li", label));
-    manual.append(list);
-    section.append(manual);
+    section.append(manualReview(scan, index));
   }
 }
 
@@ -219,13 +237,13 @@ form.addEventListener("submit", async event => {
     return;
   }
   button.disabled = true;
-  status.textContent = "Analizando las páginas. Puede tardar hasta un minuto.";
+  status.textContent = "Analizando las páginas. El primer análisis puede tardar hasta dos minutos.";
   try {
     const response = await fetch(apiOrigin + "/api/audits", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ urls: values, profile: el("audit-profile").value }),
-      signal: AbortSignal.timeout(85000)
+      body: JSON.stringify({ urls: values, profile: el("audit-profile").value, state: el("audit-state").value }),
+      signal: AbortSignal.timeout(135000)
     });
     const report = await response.json();
     if (!response.ok) {
