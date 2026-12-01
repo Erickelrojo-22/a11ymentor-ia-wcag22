@@ -56,7 +56,6 @@ const preferenceInputs = new Map();
 
 let prefState = readSettings();
 let profile = null;
-let demoProfile = false;
 let step = 0;
 let unlocked = 0;
 let source = null;
@@ -214,22 +213,10 @@ function renderProfile() {
   $("shortcuts").replaceChildren(...links);
 }
 
-function useDemo(mode) {
-  demoProfile = true;
-  $("alias").value = mode === "access" ? "Andrea" : "Daniel";
-  $("profile-form").querySelector('[name="disability"][value="' + (mode === "access" ? "yes" : "no") + '"]').checked = true;
-  for (const input of $("needs").querySelectorAll("input")) {
-    input.checked = mode === "access" && input.value === "visual";
-  }
-  showProfileOptions();
-  clearErrors($("profile-form"));
-  $("alias").focus();
-}
-
 function showRegistration(edit) {
   $("workspace").hidden = true;
   $("registration").hidden = false;
-  $("profile-title").textContent = edit ? "Editar usuario y apoyos" : "Registro de usuario";
+  $("profile-title").textContent = edit ? "Editar usuario y apoyos" : "Revisar HTML";
   $("register").textContent = edit ? "Guardar usuario" : "Registrar y continuar";
   $("cancel-edit").hidden = !edit;
   document.querySelector(".intro-details").hidden = edit;
@@ -274,15 +261,6 @@ function submitProfile(event) {
     }
   }
 
-  if (!previous && demoProfile) {
-    if (!value("project")) $("project").value = "Formulario de contacto";
-    if (!value("version")) $("version").value = "1.0 de ejemplo";
-    if (!value("environment")) {
-      $("environment").value = needs.length
-        ? "Navegador de escritorio, teclado y texto ampliado"
-        : "Navegador de escritorio y teclado";
-    }
-  }
   showWorkspace();
   announce(previous ? "Usuario actualizado." : "Usuario registrado. Paso 1 disponible.");
 }
@@ -453,7 +431,7 @@ function invalidate(index) {
 function summarizeSource() {
   const intro = $("source-summary");
   if (!source) {
-    intro.textContent = reading ? "Leyendo el archivo…" : "Carga un archivo, pega código HTML o elige un ejemplo para continuar.";
+    intro.textContent = reading ? "Leyendo el archivo…" : "Sube un archivo o pega el código HTML para continuar.";
     return;
   }
   const { headings, images, forms: formCount, fields, buttons, links, media, fieldsets } = source.audit.inventory;
@@ -531,27 +509,8 @@ function applyPastedCode(silent) {
   if (!value("inventory")) {
     $("inventory").value = "Formulario HTML pegado en el editor para evaluación WCAG 2.2.";
   }
-  if (dataOrigin() === "demo" && !value("task")) {
-    $("task").value = "Recorrer el formulario con teclado y verificar etiquetas, alertas y envío.";
-    $("success").value = "Identifica cada campo, corrige errores y completa el envío sin barreras.";
-  }
   if (!silent) announce("Código HTML inspeccionado correctamente.");
   return true;
-}
-
-function loadBuiltInExample(name, html, inventoryText, taskText, successText) {
-  clearSource();
-  clearErrors($("source-form"));
-  invalidate(1);
-  $("source").value = "";
-  $("source-code").value = html;
-  updateSource(name, html);
-  $("inventory").value = inventoryText;
-  if (dataOrigin() === "demo") {
-    $("task").value = taskText;
-    $("success").value = successText;
-  }
-  announce("Ejemplo cargado: " + name);
 }
 
 function metricsChecks() {
@@ -680,7 +639,7 @@ function generateReport() {
     ["Discapacidades evaluadas", selectedDisabilities.map(d => needLabels[d]).join(", ")],
     ["Entorno", value("environment")],
     ["Fuente analizada", source.name],
-    ["Origen de las mediciones", dataOrigin() === "demo" ? "Demostración" : "Observación de una persona"],
+    ["Origen de las mediciones", dataOrigin() === "observed" ? "Observación de una persona" : "Revisión técnica"],
     ["Funcionalidad explorada", value("inventory") || "Sin descripción adicional"],
     ["Tarea T01", value("task")],
     ["Condición de éxito", value("success")]
@@ -890,30 +849,6 @@ function useForms() {
     $("source-code").focus();
   });
 
-  $("load-example").addEventListener("click", () => loadBuiltInExample(
-    "contacto-ejemplo.html (incluido)",
-    EXAMPLE_HTML,
-    "Formulario de contacto con un campo de correo y un botón de envío sin texto.",
-    "Abrir el formulario, localizar el correo, ingresar un valor válido y activar el envío.",
-    "Identifica el campo y la acción de envío y recibe una confirmación comprensible."
-  ));
-
-  $("load-complex-example").addEventListener("click", () => loadBuiltInExample(
-    "matricula-barreras.html (incluido)",
-    COMPLEX_EXAMPLE_HTML,
-    "Formulario de matrícula con video autoplay, controles div onclick, tabindex positivo, bloqueo de zoom y pegado.",
-    "Completar la matrícula con teclado, revisar instrucciones multimedia y enviar el formulario.",
-    "Todos los campos, multimedia y controles son operables y comprensibles sin barreras."
-  ));
-
-  $("load-clean-example").addEventListener("click", () => loadBuiltInExample(
-    "contacto-corregido.html (incluido)",
-    CLEAN_EXAMPLE_HTML,
-    "Formulario accesible con lang, main, fieldset/legend, autocomplete y región de estado.",
-    "Ingresar nombre y correo electrónico y enviar el formulario.",
-    "Se confirma el envío mediante un aviso textual accesible."
-  ));
-
   $("source-code").addEventListener("input", () => {
     clearSource();
     invalidate(1);
@@ -929,7 +864,7 @@ function useForms() {
     if (!source && $("source-code").value.trim()) {
       applyPastedCode(true);
     }
-    if (!showErrors(sourceForm, [[!source, "source-code", "Pega código HTML, sube un archivo o carga un ejemplo."]])) return;
+    if (!showErrors(sourceForm, [[!source, "source-code", "Pega código HTML o sube un archivo."]])) return;
     $("sample-source").textContent = "Muestra técnica: " + source.name;
     advance(2);
   });
@@ -982,8 +917,6 @@ updateHeaderUser();
 
 $("profile-form").addEventListener("change", showProfileOptions);
 $("profile-form").addEventListener("submit", submitProfile);
-$("demo-access").addEventListener("click", () => useDemo("access"));
-$("demo-standard").addEventListener("click", () => useDemo("standard"));
 $("edit-profile").addEventListener("click", () => showRegistration(true));
 $("header-user-action").addEventListener("click", () => {
   if (profile) showRegistration(true);

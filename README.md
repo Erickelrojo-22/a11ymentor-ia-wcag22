@@ -20,7 +20,7 @@ Asignatura: Usabilidad y Accesibilidad · Ingeniería de Software (Sexto Nivel)
    - Opciones generales: Contraste reforzado (AAA), Modo oscuro, Espaciado de lectura (WCAG 1.4.12), Tipografía legible, Foco reforzado (WCAG 2.4.13), Controles ≥ 44 × 44 px (WCAG 2.5.5), Reducir movimiento (WCAG 2.3.3), Guía de lectura horizontal y Avisos textuales sin audio.
 3. **Carga de códigos de formularios**:
    - Editor para pegar o editar código HTML directamente.
-   - Carga de archivos `.html` / `.htm` locales (hasta 2 MB) y 3 ejemplos integrados (contacto con errores, matrícula con barreras Visual/Auditiva/Motriz y formulario accesible).
+   - Carga de archivos `.html` / `.htm` locales (hasta 2 MB).
 4. **Selección de tipos de discapacidad**:
    - Selección individual o múltiple para el análisis IA (**Visual**, **Auditiva**, **Motriz**, y más: **Cognitiva**, **Habla / Voz**, **Vestibular / Fotosensible**).
 5. **Motor IA basado en reglas WCAG 2.2 y generación de informes con mejoras**:
@@ -35,7 +35,7 @@ Abre `index.html` directamente en Microsoft Edge o Google Chrome (no requiere se
 
 La página `auditoria.html` solicita a la API un análisis de hasta tres páginas públicas del mismo dominio aprobado. Chromium renderiza los recursos de ese origen y axe-core ejecuta sus reglas WCAG 2.2 A y AA. El informe incluye el perfil de pantalla, resultados técnicos y un campo para registrar evidencia manual. Se pueden comparar dos versiones o repetir la misma URL. La referencia se guarda en el navegador.
 
-- **Prueba de principio a fin:** usa «Ejemplo con barreras», ejecuta el análisis y guarda el resultado como referencia. Ejecuta «Ejemplo corregido», y luego «Ejemplo con formulario y error» para probar la evaluación de varias páginas. La versión inicial contiene bajo contraste y un botón sin nombre. En el ejemplo corregido también puedes repetir la auditoría con la sección de ayuda abierta eligiendo «Abrir secciones desplegables nativas».
+- **Uso profesional:** ingresa las URL públicas de un mismo dominio autorizado y selecciona «Analizar páginas». Abre «Opciones de evaluación» si necesitas cambiar el tamaño de pantalla o revisar las secciones desplegables nativas abiertas. Al terminar, puedes documentar la revisión manual, imprimir el informe o guardar una referencia para comparar las mismas páginas después de corregirlas.
 - **IA:** Gemini 3.8 Flash genera recomendaciones por hallazgo cuando se configura `GEMINI_API_KEY` en Render. La clave se queda en el servidor. Al proveedor se envían IDs internos, regla, criterio, tipo de elemento y mediciones numéricas. El diagnóstico técnico sigue disponible si falta la clave o falla el proveedor.
 - **Alcance del piloto:** se limita a hosts HTTPS previamente aprobados, recursos del mismo origen, un máximo de tres URL por informe, sin autenticación de sitios y con límites de tiempo/concurrencia. Los recursos externos, redirecciones o recursos que exceden esos límites se informan como cobertura parcial. Para revisar otros estados, usa las URL que los exponen y registra también pruebas manuales.
 

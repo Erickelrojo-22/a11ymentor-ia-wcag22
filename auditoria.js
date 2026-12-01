@@ -6,7 +6,6 @@ const urls = el("audit-urls");
 const status = el("url-status");
 const filter = el("url-filter");
 const storageKey = "a11ymentor.url-reference.v1";
-const demoOrigin = "https://a11ymentor-ia-wcag22.onrender.com";
 const apiOrigin = ["localhost", "127.0.0.1"].includes(location.hostname)
   ? "http://localhost:3030" : "https://a11ymentor-audit-api.onrender.com";
 const impactLabels = { critical: "Crítico", serious: "Alto", moderate: "Medio", minor: "Leve" };
@@ -69,7 +68,8 @@ function renderComparison() {
   container.replaceChildren();
   el("baseline-info").textContent = baseline.length
     ? "Referencia guardada " + dateLabel(baseline[0].checkedAt) + " · " + baseline.length + (baseline.length === 1 ? " página." : " páginas.")
-    : "Puedes guardar un resultado de referencia en este navegador y compararlo con el siguiente.";
+    : "Guarda el informe actual como referencia para compararlo con el siguiente en este navegador.";
+  el("url-comparison-section").hidden = !baseline.length && !currentScans.length;
   el("clear-baseline").disabled = !baseline.length;
   el("save-baseline").disabled = !currentScans.length;
   if (!baseline.length || !currentScans.length) return;
@@ -195,14 +195,6 @@ function renderResults() {
   }
 }
 
-function useDemos(...paths) {
-  urls.value = paths.map(path => demoOrigin + "/demos/" + path).join("\n");
-  urls.focus();
-}
-
-el("use-before").addEventListener("click", () => useDemos("formulario-inicial.html"));
-el("use-after").addEventListener("click", () => useDemos("formulario-corregido.html"));
-el("use-states").addEventListener("click", () => useDemos("formulario-corregido.html", "formulario-con-error.html"));
 el("url-print").addEventListener("click", () => window.print());
 filter.addEventListener("change", renderResults);
 el("save-baseline").addEventListener("click", () => {

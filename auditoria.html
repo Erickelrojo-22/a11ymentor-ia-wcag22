@@ -6,47 +6,58 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://a11ymentor-audit-api.onrender.com http://localhost:3030; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>Auditoría por URL con IA | A11yMentor</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=audit-progress-1">
-  <script src="auditoria.js?v=audit-progress-1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=professional-1">
+  <script src="auditoria.js?v=professional-1" defer></script>
 </head>
-<body>
+<body class="professional">
   <a class="skip" href="#main">Saltar al contenido principal</a>
   <header class="header">
     <div class="header-inner">
-      <a class="a11y-entry" href="index.html">A11yMentor IA</a>
-      <a href="index.html">Revisar un fragmento HTML</a>
+      <a class="professional-brand" href="auditoria.html">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>A11yMentor IA</span>
+      </a>
+      <nav class="professional-nav" aria-label="Modos de evaluación">
+        <a href="auditoria.html" aria-current="page">Auditar por URL</a>
+        <a href="index.html">Revisar HTML</a>
+      </nav>
     </div>
   </header>
-  <main id="main" class="shell url-audit">
-    <h1>Evaluación de accesibilidad por URL</h1>
-    <p>Audita hasta tres páginas públicas del mismo dominio autorizado. Obtén evidencia de WCAG 2.2 A/AA y recomendaciones con IA.</p>
+  <main id="main" class="shell url-audit" tabindex="-1">
+    <header class="audit-hero">
+      <p class="kicker">Evaluación profesional · WCAG 2.2 A y AA</p>
+      <h1>Auditoría de accesibilidad web</h1>
+      <p>Evalúa páginas públicas y documenta las barreras que necesitan atención.</p>
+    </header>
     <section class="panel" aria-labelledby="audit-config">
-      <h2 id="audit-config">Configurar evaluación</h2>
+      <h2 id="audit-config">Nueva evaluación</h2>
       <form id="url-audit-form">
         <div class="field">
           <label for="audit-urls">Enlaces de las páginas</label>
-          <p id="url-instructions" class="hint">Escribe una URL HTTPS por línea. Usa un dominio aprobado para este piloto.</p>
-          <textarea id="audit-urls" rows="3" maxlength="2110" aria-describedby="url-instructions" required></textarea>
+          <p id="url-instructions" class="hint">Ingresa hasta tres URL HTTPS, una por línea, de un mismo dominio autorizado.</p>
+          <textarea id="audit-urls" rows="3" maxlength="2110" spellcheck="false" autocomplete="off" aria-describedby="url-instructions" required></textarea>
         </div>
-        <div class="field">
-          <label for="audit-state">Estado de la página</label>
-          <select id="audit-state">
-            <option value="loaded">Al cargar</option>
-            <option value="details">Abrir secciones desplegables nativas</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="audit-profile">Pantalla</label>
-          <select id="audit-profile">
-            <option value="desktop">Escritorio (1366 × 768)</option>
-            <option value="mobile">Móvil (390 × 844)</option>
-          </select>
-        </div>
+        <details class="audit-options">
+          <summary>Opciones de evaluación</summary>
+          <div class="field-grid">
+            <div class="field">
+              <label for="audit-profile">Pantalla</label>
+              <select id="audit-profile">
+                <option value="desktop">Escritorio (1366 × 768)</option>
+                <option value="mobile">Móvil (390 × 844)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="audit-state">Estado de la página</label>
+              <select id="audit-state">
+                <option value="loaded">Al cargar</option>
+                <option value="details">Abrir secciones desplegables nativas</option>
+              </select>
+            </div>
+          </div>
+        </details>
         <div class="actions">
           <button id="audit-submit" type="submit" class="primary">Analizar páginas</button>
-          <button id="use-before" type="button" class="secondary">Ejemplo con barreras</button>
-          <button id="use-after" type="button" class="secondary">Ejemplo corregido</button>
-          <button id="use-states" type="button" class="secondary">Ejemplo con formulario y error</button>
         </div>
       </form>
       <div id="audit-progress-panel" class="audit-progress-panel" hidden>
@@ -61,15 +72,6 @@
         </div>
       </div>
       <p id="url-status" class="callout" role="status"></p>
-    </section>
-    <section class="panel" aria-labelledby="compare-title">
-      <h2 id="compare-title">Comparar evaluaciones</h2>
-      <p id="baseline-info">Puedes guardar un resultado de referencia en este navegador y compararlo con el siguiente.</p>
-      <div class="actions">
-        <button id="save-baseline" type="button" class="secondary" disabled>Guardar resultado actual como referencia</button>
-        <button id="clear-baseline" type="button" class="secondary" disabled>Quitar referencia</button>
-      </div>
-      <div id="comparison"></div>
     </section>
     <section id="url-results-section" class="panel" aria-labelledby="url-results-title" hidden>
       <h2 id="url-results-title" tabindex="-1">Resultado de la evaluación</h2>
@@ -88,6 +90,15 @@
       </div>
       <p id="ia-status" class="hint"></p>
       <div id="url-results"></div>
+    </section>
+    <section id="url-comparison-section" class="panel" aria-labelledby="compare-title" hidden>
+      <h2 id="compare-title">Comparar evaluaciones</h2>
+      <p id="baseline-info">Guarda el informe actual como referencia para compararlo con el siguiente en este navegador.</p>
+      <div class="actions">
+        <button id="save-baseline" type="button" class="secondary" disabled>Guardar como referencia</button>
+        <button id="clear-baseline" type="button" class="secondary" disabled>Quitar referencia</button>
+      </div>
+      <div id="comparison"></div>
     </section>
   </main>
 </body>
