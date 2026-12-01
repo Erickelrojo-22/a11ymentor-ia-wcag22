@@ -9,14 +9,14 @@ function requireProfile() {
 }
 
 requireProfile();
-window.addEventListener("pageshow", event => {
-  if (event.persisted) requireProfile();
-});
 const form = el("url-audit-form");
 const urls = el("audit-urls");
 const status = el("url-status");
 const filter = el("url-filter");
+const screen = el("audit-profile");
+const pageState = el("audit-state");
 const storageKey = "a11ymentor.url-reference.v1";
+const sessionKey = "a11ymentor.url-audit-session.v1";
 const apiOrigin = ["localhost", "127.0.0.1"].includes(location.hostname)
   ? "http://localhost:3030" : "https://a11ymentor-audit-api.onrender.com";
 const impactLabels = { critical: "Crítico", serious: "Alto", moderate: "Medio", minor: "Leve" };
@@ -24,6 +24,10 @@ const impactLabels = { critical: "Crítico", serious: "Alto", moderate: "Medio",
 let latest;
 let baseline = readBaseline();
 let recentAudit;
+let lastDuration;
+let departingRule;
+
+history.scrollRestoration = "manual";
 
 function create(tag, text, className) {
   const node = document.createElement(tag);
@@ -40,6 +44,68 @@ function readBaseline() {
     return [];
   }
   return [];
+}
+
+function openPanels() {
+  return [...document.querySelectorAll("main details[id][open]")].map(panel => panel.id);
+}
+
+function restorePanels(ids) {
+  const open = new Set(ids);
+  for (const panel of document.querySelectorAll("main details[id]")) panel.open = open.has(panel.id);
+}
+
+function saveAuditSession() {
+  if (!mentorAccess.currentProfile()) return;
+  const position = {
+    scrollY: window.scrollY,
+    ruleId: departingRule?.id,
+    ruleTop: departingRule?.getBoundingClientRect().top
+  };
+  try {
+    sessionStorage.setItem(sessionKey, JSON.stringify({
+      report: latest, duration: lastDuration, urls: urls.value,
+      screen: screen.value, pageState: pageState.value, filter: filter.value, panels: openPanels(), position
+    }));
+  } catch {
+    // The active report remains usable if browser storage is unavailable.
+  }
+}
+
+function restoreAuditSession() {
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(sessionKey));
+  } catch {
+    return;
+  }
+  if (!saved || typeof saved.urls !== "string" || !Array.isArray(saved.panels)) return;
+  urls.value = saved.urls;
+  for (const [select, value] of [[screen, saved.screen], [pageState, saved.pageState], [filter, saved.filter]]) {
+    if ([...select.options].some(option => option.value === value)) select.value = value;
+  }
+  if (Array.isArray(saved.report?.scans) && Array.isArray(saved.report.ai?.recommendations)) {
+    latest = saved.report;
+    lastDuration = saved.duration;
+    renderResults();
+    el("url-results-section").hidden = false;
+    if (Number.isFinite(lastDuration)) showFinishedProgress(lastDuration);
+    status.textContent = "Informe recuperado de esta sesión.";
+  }
+  baseline = readBaseline();
+  renderComparison();
+  restorePanels(saved.panels);
+
+  const position = saved.position;
+  if (!Number.isFinite(position?.scrollY)) return;
+  requestAnimationFrame(() => {
+    const rule = position.ruleId ? el(position.ruleId) : null;
+    rule?.focus({ preventScroll: true });
+    const top = rule && Number.isFinite(position.ruleTop)
+      ? window.scrollY + rule.getBoundingClientRect().top - position.ruleTop
+      : position.scrollY;
+    window.scrollTo(0, top);
+  });
 }
 
 function dateLabel(value) {
@@ -62,8 +128,9 @@ function compareFindings(reference, current) {
   return { newFindings, recurring, noLongerDetected, requiresReview };
 }
 
-function showDifferences(destination, name, findings) {
+function showDifferences(destination, id, name, findings) {
   const details = create("details");
+  details.id = id;
   details.append(create("summary", name + " (" + findings.length + ")"));
   if (findings.length) {
     const list = create("ul");
@@ -87,7 +154,7 @@ function renderComparison() {
 
   const singlePair = baseline.length === 1 && currentScans.length === 1 &&
     new URL(baseline[0].url).origin === new URL(currentScans[0].url).origin;
-  for (const scan of currentScans) {
+  for (const [index, scan] of currentScans.entries()) {
     const previous = baseline.find(entry => entry.url === scan.url) || (singlePair ? baseline[0] : null);
     if (!previous) continue;
     if (previous.checkedAt === scan.checkedAt && previous.url === scan.url) continue;
@@ -101,10 +168,10 @@ function renderComparison() {
       continue;
     }
     const delta = compareFindings(previous, scan);
-    showDifferences(block, "Nuevas", delta.newFindings);
-    showDifferences(block, "Persisten", delta.recurring);
-    showDifferences(block, "Ya no detectadas", delta.noLongerDetected);
-    showDifferences(block, "Requieren verificar", delta.requiresReview);
+    showDifferences(block, "compare-new-" + index, "Nuevas", delta.newFindings);
+    showDifferences(block, "compare-recurring-" + index, "Persisten", delta.recurring);
+    showDifferences(block, "compare-resolved-" + index, "Ya no detectadas", delta.noLongerDetected);
+    showDifferences(block, "compare-review-" + index, "Requieren verificar", delta.requiresReview);
     block.append(create("p", "La comparación usa la regla y el selector. Si cambió la estructura o faltaron recursos, confirma el resultado en la página.", "hint"));
   }
 }
@@ -123,12 +190,17 @@ function renderFinding(list, finding, recommendations) {
     (finding.contrast.minimum ? " Mínimo para este elemento " + finding.contrast.minimum + ":1." : "")));
   if (finding.help) {
     const link = create("a", "Consultar la regla");
+    link.id = "rule-" + finding.id;
     link.href = finding.help;
+    link.addEventListener("click", event => {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) departingRule = link;
+    });
     entry.append(link);
   }
   const advice = recommendations.get(finding.id);
   if (advice) {
     const content = create("details");
+    content.id = "ai-advice-" + finding.id;
     content.append(create("summary", "Recomendación de IA"), create("p", advice.impact), create("p", advice.correction));
     if (advice.example) content.append(create("pre", advice.example));
     content.append(create("p", "Verificación sugerida. " + advice.verification));
@@ -139,6 +211,7 @@ function renderFinding(list, finding, recommendations) {
 
 function manualReview(scan, index) {
   const review = create("details");
+  review.id = "manual-review-" + (index + 1);
   const list = create("ul");
   const id = "manual-evidence-" + (index + 1);
   const label = create("label", "Evidencia de revisión manual");
@@ -209,7 +282,11 @@ function renderResults() {
 }
 
 el("url-print").addEventListener("click", () => window.print());
-filter.addEventListener("change", renderResults);
+filter.addEventListener("change", () => {
+  const panels = openPanels();
+  renderResults();
+  restorePanels(panels);
+});
 el("save-baseline").addEventListener("click", () => {
   const reference = latest.scans.filter(scan => !scan.error);
   try {
@@ -235,6 +312,14 @@ el("clear-baseline").addEventListener("click", () => {
 function formatDuration(seconds) {
   const minutes = Math.floor(seconds / 60);
   return minutes ? minutes + " min " + (seconds % 60) + " s" : seconds + " s";
+}
+
+function showFinishedProgress(duration) {
+  el("audit-progress-panel").hidden = false;
+  el("audit-progress").value = 100;
+  el("audit-progress-percent").textContent = "100 %";
+  el("audit-progress-elapsed").textContent = "Transcurrido: " + formatDuration(Math.max(1, Math.round(duration)));
+  el("audit-progress-remaining").textContent = "Auditoría finalizada";
 }
 
 function startAuditProgress(pageCount) {
@@ -274,10 +359,8 @@ function startAuditProgress(pageCount) {
     const ended = performance.now();
     const duration = (ended - started) / 1000;
     if (successful) recentAudit = { duration, pages: pageCount, ended };
-    bar.value = 100;
-    percent.textContent = "100 %";
-    elapsedLabel.textContent = "Transcurrido: " + formatDuration(Math.max(1, Math.round(duration)));
-    remainingLabel.textContent = "Auditoría finalizada";
+    lastDuration = duration;
+    showFinishedProgress(duration);
   };
 }
 
@@ -300,7 +383,7 @@ form.addEventListener("submit", async event => {
     const response = await fetch(apiOrigin + "/api/audits", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ urls: values, profile: el("audit-profile").value, state: el("audit-state").value }),
+      body: JSON.stringify({ urls: values, profile: screen.value, state: pageState.value }),
       signal: AbortSignal.timeout(135000)
     });
     const report = await response.json();
@@ -324,7 +407,16 @@ form.addEventListener("submit", async event => {
   } finally {
     finishProgress({ completed, successful });
     button.disabled = false;
+    if (completed) saveAuditSession();
   }
 });
 
 renderComparison();
+if (mentorAccess.currentProfile()) restoreAuditSession();
+window.addEventListener("pagehide", saveAuditSession);
+window.addEventListener("pageshow", event => {
+  if (!event.persisted) return;
+  requireProfile();
+  departingRule = undefined;
+  if (mentorAccess.currentProfile()) restoreAuditSession();
+});
