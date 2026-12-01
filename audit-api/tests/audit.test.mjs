@@ -25,19 +25,22 @@ test("la IA recibe evidencia estructurada y el informe técnico sigue disponible
   const advice = { findingId: "p1-h1", impact: "Impacto", correction: "Corrección", example: "", verification: "Prueba" };
   const response = await recommend(scans, {
     key: "test", send: async (url, options) => {
-      assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
+      assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/interactions");
       assert.equal(options.headers["x-goog-api-key"], "test");
-      assert.equal(JSON.parse(options.body).generationConfig.responseMimeType, "application/json");
+      const request = JSON.parse(options.body);
+      assert.equal(request.model, "gemini-3.8-flash");
+      assert.equal(request.response_format.mime_type, "application/json");
+      assert.equal(request.store, false);
       for (const secret of ["privado", "texto privado"]) assert.ok(!options.body.includes(secret));
       const recommendations = [advice, { ...advice, findingId: "invented" }];
-      return { ok: true, json: async () => ({ candidates: [{ finishReason: "STOP", content: { parts: [
-        { thought: true, text: "Internal" }, { text: JSON.stringify({ recommendations }) }
-      ] } }] }) };
+      return { ok: true, json: async () => ({ steps: [
+        { type: "model_output", status: "done", content: [{ type: "text", text: JSON.stringify({ recommendations }) }] }
+      ] }) };
     }
   });
   assert.deepEqual(response, { status: "generated", model: "gemini-3.8-flash", recommendations: [advice] });
   assert.equal((await recommend(scans, { key: "test", send: async () => ({ ok: true, json: async () => ({
-    candidates: [{ finishReason: "MAX_TOKENS" }]
+    steps: [{ type: "model_output", status: "incomplete" }]
   }) }) })).status, "unavailable");
 });
 
