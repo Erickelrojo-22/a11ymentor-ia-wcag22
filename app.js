@@ -423,7 +423,7 @@ function updateLiveIAPreview() {
   const focusNames = disabilities.map(d => needLabels[d]).join(", ");
   $("audit-focus-summary").textContent = "Discapacidades seleccionadas: " + focusNames + ".";
   $("live-ia-preview").textContent =
-    `Análisis preliminar WCAG 2.2: ${evaluation.score} % estimado (${evaluation.passedCount}/${evaluation.applicableCount} criterios superados, ${evaluation.findings.length} alertas detectadas).`;
+    `Revisión preliminar de HTML: ${evaluation.findings.length} alertas, ${evaluation.checkedCount} comprobaciones de código superadas y ${evaluation.pendingCount} reglas que requieren verificación.`;
 }
 
 function showStep(next) {
@@ -644,9 +644,9 @@ function generateReport() {
   const kpiGrid = make("div", "", "kpi-grid");
   const highCount = evaluation.findings.filter(f => f.priority === "Alta").length;
   const kpis = [
-    ["Índice estimado WCAG 2.2", evaluation.score + " %"],
-    ["Criterios superados", evaluation.passedCount + " / " + evaluation.applicableCount],
-    ["Alertas detectadas", String(evaluation.findings.length)],
+    ["Alertas de código", String(evaluation.findings.length)],
+    ["Comprobaciones de código superadas", String(evaluation.checkedCount)],
+    ["Reglas por verificar", String(evaluation.pendingCount)],
     ["Prioridad alta", String(highCount)]
   ];
   for (const [label, val] of kpis) {
@@ -654,7 +654,7 @@ function generateReport() {
     card.append(make("span", label, "kpi-label"), make("strong", val, "kpi-value"));
     kpiGrid.append(card);
   }
-  summary.append(kpiGrid);
+  summary.append(kpiGrid, make("p", "Cada cifra describe las reglas aplicadas al HTML y a las categorías seleccionadas. La evaluación de conformidad requiere revisar el contexto y el recorrido."));
 
   // Desglose por tipo de discapacidad
   const disGrid = make("div", "", "disability-summary-grid");
@@ -662,7 +662,7 @@ function generateReport() {
     const card = make("div", "", "disability-card" + (info.selected ? " is-focus" : ""));
     card.append(
       make("strong", info.label + (info.selected ? " (Evaluada)" : "")),
-      make("p", `${info.passed}/${info.applicable} criterios superados · ${info.failed} alertas`, "hint")
+      make("p", `${info.checked} comprobaciones de código superadas · ${info.failed} alertas`, "hint")
     );
     disGrid.append(card);
   }
@@ -696,10 +696,12 @@ function generateReport() {
   addDetail(results, "M03 · Audio, subtítulos y alertas (1.2.2, 1.3.3)", value("media-check"));
   manual.append(results);
   if (value("manual-note")) manual.append(make("p", value("manual-note")));
-  manual.append(make("p", "Otros criterios dinámicos, estados de error reales y contraste sobre renderizado final requieren validación en el navegador."));
+  const reviewList = make("ul");
+  for (const label of evaluation.manualChecks) reviewList.append(make("li", label));
+  if (evaluation.manualChecks.length) manual.append(make("p", "Comprobaciones que requieren evidencia del navegador:"), reviewList);
 
   // 4. Hallazgos IA WCAG 2.2
-  const automated = reportSection(report, "Hallazgos de IA (WCAG 2.2) y mejoras sugeridas");
+  const automated = reportSection(report, "Hallazgos del análisis de HTML y mejoras sugeridas");
   automated.append(make("p", "Análisis automático por reglas sobre una copia inerte del código HTML. Cada hallazgo indica las discapacidades afectadas y la corrección recomendada."));
 
   const filterMode = $("report-disability-filter").value;
@@ -755,7 +757,7 @@ function generateReport() {
 
   // 7. Límites
   const limits = reportSection(report, "Límites de la evaluación");
-  limits.append(make("p", "El análisis cubre el código HTML cargado y la tarea documentada. El asistente IA evalúa señales estructurales locales y complementa —no sustituye— la verificación manual con teclado, contraste real y lectores de pantalla."));
+  limits.append(make("p", "El análisis cubre el código HTML cargado y la tarea documentada. La comprobación técnica cubre las señales estructurales detectables en el código. Los estados de interacción requieren revisión en el navegador."));
 }
 
 function filterReportFindings() {
@@ -816,7 +818,7 @@ async function copyImprovementsPlan() {
     `A11yMentor IA - Plan de mejoras WCAG 2.2 (${evaluationId})`,
     `Formulario/Página: ${value("project")} (${value("version")})`,
     `Discapacidades evaluadas: ${selectedDisabilities.map(d => needLabels[d]).join(", ")}`,
-    `Índice estimado WCAG 2.2: ${evaluation.score} % (${evaluation.passedCount}/${evaluation.applicableCount})`,
+    `Comprobaciones de código superadas: ${evaluation.checkedCount}. Reglas por verificar: ${evaluation.pendingCount}.`,
     ""
   ];
   if (evaluation.allFindings.length) {

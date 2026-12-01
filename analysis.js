@@ -436,12 +436,10 @@ function evaluateWCAG22(audit, selectedDisabilities = Object.keys(DISABILITY_CAT
       principle: "Comprensible",
       disabilities: ["visual", "cognitive"],
       priority: "Media",
-      applicable: true,
+      applicable: inventory.isFullDocument,
       failed: !signals.language,
       title: "Idioma principal del documento no declarado",
-      evidence: inventory.isFullDocument
-        ? "No se detectó atributo lang con valor en la etiqueta <html>."
-        : "El código pegado no incluye <html lang=\"es\"> (verifica que la página contenedora declare el idioma).",
+      evidence: "No se detectó atributo lang con valor en la etiqueta <html>.",
       reason: "Los lectores de pantalla requieren el atributo lang para seleccionar la pronunciación correcta del idioma.",
       fix: "Declara el idioma principal en la etiqueta raíz del documento.",
       codeBefore: "<html>",
@@ -497,7 +495,7 @@ function evaluateWCAG22(audit, selectedDisabilities = Object.keys(DISABILITY_CAT
     },
     {
       id: "WCAG-10",
-      wcag: "1.2.1, 1.2.2, 1.2.5",
+      wcag: "1.2.1, 1.2.2",
       level: "A",
       principle: "Perceptible",
       disabilities: ["hearing", "visual"],
@@ -641,7 +639,7 @@ function evaluateWCAG22(audit, selectedDisabilities = Object.keys(DISABILITY_CAT
     },
     {
       id: "WCAG-19",
-      wcag: "1.3.1, 2.4.6",
+      wcag: "2.4.6",
       level: "AA",
       principle: "Comprensible",
       disabilities: ["visual", "cognitive"],
@@ -661,7 +659,7 @@ function evaluateWCAG22(audit, selectedDisabilities = Object.keys(DISABILITY_CAT
     },
     {
       id: "WCAG-20",
-      wcag: "3.3.1, 4.1.3",
+      wcag: "4.1.3",
       level: "AA",
       principle: "Robusto",
       disabilities: ["visual", "cognitive"],
@@ -709,31 +707,32 @@ function evaluateWCAG22(audit, selectedDisabilities = Object.keys(DISABILITY_CAT
     }
   ];
 
-  const applicableRules = rules.filter(r => r.applicable);
-  const allFindings = applicableRules.filter(r => r.failed);
-  const focusedApplicable = applicableRules.filter(r => r.disabilities.some(d => focusSet.has(d)));
-  const findings = allFindings.filter(r => r.disabilities.some(d => focusSet.has(d)));
-  const passedCount = Math.max(0, focusedApplicable.length - findings.length);
-  const score = focusedApplicable.length ? Math.round((passedCount / focusedApplicable.length) * 100) : 100;
+  // Passing a source check only confirms the specific structural signal it tests.
+  const structuralChecks = new Set(["WCAG-01", "WCAG-03", "WCAG-04", "WCAG-06", "WCAG-07"]);
+  const applicableRules = rules.filter(rule => rule.applicable);
+  const allFindings = applicableRules.filter(rule => rule.failed);
+  const inFocus = rule => rule.disabilities.some(disability => focusSet.has(disability));
+  const findings = allFindings.filter(inFocus);
+  const checked = applicableRules.filter(rule => structuralChecks.has(rule.id) && !rule.failed);
+  const pending = applicableRules.filter(rule => !structuralChecks.has(rule.id));
+  const manual = [
+    ["Teclado, orden y apariencia del foco en la página", ["visual", "motor"]],
+    ["Contraste del texto y los controles, ampliación y redistribución del contenido", ["visual"]],
+    ["Calidad de los subtítulos, alternativas y avisos durante el recorrido", ["hearing", "visual"]],
+    ["Mensajes de error, comprensión de instrucciones y recuperación", ["visual", "cognitive"]]
+  ];
+  if (!inventory.isFullDocument) {
+    manual.push(["Idioma, título y estructura de la página que contiene el fragmento", ["visual", "cognitive", "motor"]]);
+  }
 
   const byDisability = {};
   for (const key of Object.keys(DISABILITY_CATALOG)) {
-    const relApplicable = applicableRules.filter(r => r.disabilities.includes(key));
-    const relFailed = relApplicable.filter(r => r.failed);
     byDisability[key] = {
       ...DISABILITY_CATALOG[key],
       selected: focusSet.has(key),
-      applicable: relApplicable.length,
-      failed: relFailed.length,
-      passed: relApplicable.length - relFailed.length
+      checked: checked.filter(rule => rule.disabilities.includes(key)).length,
+      failed: allFindings.filter(rule => rule.disabilities.includes(key)).length
     };
-  }
-
-  const byPrinciple = {};
-  for (const p of ["Perceptible", "Operable", "Comprensible", "Robusto"]) {
-    const rel = focusedApplicable.filter(r => r.principle === p);
-    const fail = rel.filter(r => r.failed);
-    byPrinciple[p] = { applicable: rel.length, failed: fail.length, passed: rel.length - fail.length };
   }
 
   const priorityRank = { Alta: 0, Media: 1, Baja: 2 };
@@ -741,13 +740,12 @@ function evaluateWCAG22(audit, selectedDisabilities = Object.keys(DISABILITY_CAT
   const sortedAll = [...allFindings].sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority]);
 
   return {
-    score,
-    applicableCount: focusedApplicable.length,
-    passedCount,
+    checkedCount: checked.filter(inFocus).length,
+    pendingCount: pending.filter(inFocus).length,
+    manualChecks: manual.filter(([, disabilities]) => disabilities.some(key => focusSet.has(key))).map(([label]) => label),
     findings: sortedFindings,
     allFindings: sortedAll,
-    byDisability,
-    byPrinciple
+    byDisability
   };
 }
 

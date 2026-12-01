@@ -30,6 +30,7 @@
           <strong id="header-user-name">Sin registrar</strong>
           <span id="header-user-role" class="user-meta"></span>
         </div>
+        <a class="secondary a11y-entry" href="auditoria.html">Evaluar por URL con IA</a>
         <button id="header-user-action" type="button" class="secondary">Identificarse</button>
       </div>
     </div>
@@ -120,7 +121,7 @@
               <li><button type="button" data-step="0"><span class="step-number">1</span><span>Definir alcance y discapacidades</span></button></li>
               <li><button type="button" data-step="1"><span class="step-number">2</span><span>Cargar código (formularios)</span></button></li>
               <li><button type="button" data-step="2"><span class="step-number">3</span><span>Seleccionar muestra y tarea</span></button></li>
-              <li><button type="button" data-step="3"><span class="step-number">4</span><span>Evaluar con IA (WCAG 2.2)</span></button></li>
+              <li><button type="button" data-step="3"><span class="step-number">4</span><span>Evaluar el HTML (WCAG 2.2)</span></button></li>
               <li><button type="button" data-step="4"><span class="step-number">5</span><span>Generar informe y mejoras</span></button></li>
             </ol>
           </nav>
@@ -136,7 +137,7 @@
           <section class="panel stage" data-stage="0" aria-labelledby="scope-title">
             <p class="kicker">Paso 1 de 5</p>
             <h2 id="scope-title" tabindex="-1">Definir el alcance y tipos de discapacidad</h2>
-            <p class="muted">Configura el formulario o página a evaluar y selecciona los tipos de discapacidad que la IA priorizará con WCAG 2.2.</p>
+            <p class="muted">Configura el formulario o página a evaluar y selecciona los tipos de discapacidad que el análisis priorizará con WCAG 2.2.</p>
             <form id="scope-form" novalidate>
               <div class="errors" tabindex="-1" hidden></div>
               <div class="field-grid">
@@ -160,7 +161,7 @@
 
               <fieldset id="eval-disabilities-fieldset">
                 <legend>Seleccionar tipo de discapacidad a evaluar (WCAG 2.2)</legend>
-                <p id="eval-disabilities-help" class="hint">Marca las categorías principales (Visual, Auditiva, Motriz) u otras adicionales para adaptar el análisis de la IA.</p>
+                <p id="eval-disabilities-help" class="hint">Marca las categorías principales (Visual, Auditiva, Motriz) u otras adicionales para adaptar la revisión.</p>
                 <div class="mini-actions">
                   <button type="button" id="select-core-disabilities" class="secondary btn-sm">Visual / Auditiva / Motriz</button>
                   <button type="button" id="select-all-disabilities" class="secondary btn-sm">Seleccionar todas (más)</button>
@@ -257,11 +258,11 @@
           <!-- PASO 4 -->
           <section class="panel stage" data-stage="3" aria-labelledby="audit-title" hidden>
             <p class="kicker">Paso 4 de 5</p>
-            <h2 id="audit-title" tabindex="-1">Evaluar con IA (WCAG 2.2)</h2>
+            <h2 id="audit-title" tabindex="-1">Evaluar el HTML (WCAG 2.2)</h2>
             <p id="audit-task" class="callout"></p>
 
             <div class="callout ia-callout">
-              <strong>Motor IA de evaluación WCAG 2.2 por discapacidad</strong>
+              <strong>Análisis técnico del HTML por discapacidad</strong>
               <p id="audit-focus-summary">Analiza etiquetas, nombres accesibles, contraste, orden de teclado, multimedia/subtítulos, autocompletado, estructura semántica y prevención de errores.</p>
               <div id="live-ia-preview" class="ia-preview"></div>
             </div>
