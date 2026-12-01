@@ -40,19 +40,17 @@ export async function recommend(scans, { key, send = fetch }) {
     element: finding.element, contrast: finding.contrast
   }));
   try {
-    const response = await send("https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent", {
+    const response = await send("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
-      headers: { "x-goog-api-key": key, "content-type": "application/json" },
-      signal: AbortSignal.timeout(35000),
+      headers: { "x-goog-api-key": key, "content-type": "application/json", "api-revision": "2026-05-20" },
+      signal: AbortSignal.timeout(55000),
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: "Eres especialista en accesibilidad web. Responde en español. Para cada ID, explica brevemente el impacto, propone una corrección concreta y describe cómo verificarla. Incluye un ejemplo breve de HTML o CSS si ayuda, o una cadena vacía. Usa solo la evidencia recibida. Evita afirmar conformidad WCAG o inventar mediciones." }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify(evidence) }] }],
-        generationConfig: {
-          maxOutputTokens: 3600,
-          thinkingConfig: { thinkingLevel: "LOW" },
-          responseMimeType: "application/json",
-          responseJsonSchema: resultSchema
-        }
+        model: geminiModel,
+        store: false,
+        system_instruction: "Eres especialista en accesibilidad web. Responde en español. Para cada ID, explica brevemente el impacto, propone una corrección concreta y describe cómo verificarla. Incluye un ejemplo breve de HTML o CSS si ayuda, o una cadena vacía. Usa solo la evidencia recibida. Evita afirmar conformidad WCAG o inventar mediciones.",
+        input: JSON.stringify(evidence),
+        generation_config: { max_output_tokens: 3600, thinking_level: "low" },
+        response_format: { type: "text", mime_type: "application/json", schema: resultSchema }
       })
     });
     if (!response.ok) {
@@ -60,9 +58,8 @@ export async function recommend(scans, { key, send = fetch }) {
       return { status: "unavailable", recommendations: [] };
     }
     const output = await response.json();
-    const candidate = output.candidates?.[0];
-    if (candidate?.finishReason !== "STOP") return { status: "unavailable", recommendations: [] };
-    const text = candidate.content?.parts?.filter(part => !part.thought && typeof part.text === "string")
+    const answer = output.steps?.findLast(step => step.type === "model_output" && step.status === "done");
+    const text = answer?.content?.filter(part => part.type === "text" && typeof part.text === "string")
       .map(part => part.text).join("");
     const parsed = JSON.parse(text);
     const expected = new Set(selected.map(finding => finding.id));
@@ -75,7 +72,8 @@ export async function recommend(scans, { key, send = fetch }) {
     });
     if (recommendations.length) return { status: "generated", model: geminiModel, recommendations };
     return { status: "unavailable", recommendations: [] };
-  } catch {
+  } catch (error) {
+    console.warn("No se pudo obtener una recomendación de Gemini:", error.name);
     return { status: "unavailable", recommendations: [] };
   }
 }
