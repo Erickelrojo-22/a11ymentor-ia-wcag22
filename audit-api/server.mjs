@@ -1,11 +1,12 @@
 import { createServer } from "node:http";
-import { approvedUrl } from "./network.mjs";
+import { publicHttpsUrl } from "./network.mjs";
 import { openBrowser, scanPage } from "./scan.mjs";
 import { recommend } from "./recommend.mjs";
 
 const demoHost = "a11ymentor-ia-wcag22.onrender.com";
-const hosts = new Set([demoHost, ...(process.env.AUDIT_ALLOWED_HOSTS || "").split(",")]
-  .map(host => host.trim().toLowerCase()).filter(Boolean));
+const configuredHosts = (process.env.AUDIT_ALLOWED_HOSTS || "").split(",")
+  .map(host => host.trim().toLowerCase()).filter(Boolean);
+const hosts = configuredHosts.length ? new Set([demoHost, ...configuredHosts]) : undefined;
 const origins = new Set(["https://" + demoHost, ...(process.env.AUDIT_FRONTEND_ORIGINS || "").split(",")]
   .map(origin => origin.trim()).filter(Boolean));
 const localBrowserPath = process.env.AUDIT_BROWSER_EXECUTABLE;
@@ -72,7 +73,7 @@ function auditInput(value) {
       value.urls.some(url => typeof url !== "string" || url.length > 700)) {
     throw new Error("Indica de una a tres URLs válidas y un perfil de pantalla.");
   }
-  const urls = [...new Set(value.urls.map(input => approvedUrl(input.trim(), hosts).href))];
+  const urls = [...new Set(value.urls.map(input => publicHttpsUrl(input.trim(), hosts).href))];
   if (new Set(urls.map(url => new URL(url).origin)).size > 1) {
     throw new Error("Usa páginas del mismo dominio en la misma evaluación.");
   }
@@ -122,7 +123,7 @@ const server = createServer(async (request, response) => {
   const count = limits.get(client) || 0;
   if (count >= 5 || attempts >= 24 || active >= 2) {
     response.setHeader("retry-after", "60");
-    send(response, 429, { error: "El piloto alcanzó su límite temporal. Inténtalo de nuevo en un minuto." });
+    send(response, 429, { error: "El servicio alcanzó su límite temporal. Inténtalo de nuevo en un minuto." });
     return;
   }
 
@@ -135,12 +136,12 @@ const server = createServer(async (request, response) => {
     for (const url of input.urls) {
       if (response.destroyed) return;
       try {
-        const scan = await scanPage(browser, url, input.profile, hosts, { state: input.state });
+        const scan = await scanPage(browser, url, input.profile, { hosts, state: input.state });
         scan.findings.forEach((finding, index) => { finding.id = "p" + (scans.length + 1) + "-h" + (index + 1); });
         scans.push(scan);
       } catch (error) {
         console.warn("Falló el análisis de una página:", error.name);
-        scans.push({ url, profile: input.profile, error: "No se pudo cargar o evaluar esta página en el entorno del piloto." });
+        scans.push({ url, profile: input.profile, error: "No se pudo cargar la página para evaluarla. Comprueba que la URL sea pública, que abra sin iniciar sesión y que el sitio permita la carga automatizada." });
       }
     }
     if (response.destroyed) return;

@@ -1,8 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
-import { approvedUrl, downloadAsset } from "./network.mjs";
+import { publicHttpsUrl, downloadAsset, downloadPage } from "./network.mjs";
 
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const publicAssets = new Set(["stylesheet", "script", "image", "font"]);
+const firstPartyAssets = new Set(["document", "xhr", "fetch"]);
 const reviewedManually = [
   "Navegación completa con teclado, orden y visibilidad del foco.",
   "Etiquetas, mensajes y orden de lectura con lector de pantalla.",
@@ -52,70 +54,86 @@ export async function openBrowser(options = {}) {
   return chromium.launch({
     ...options,
     chromiumSandbox: true,
-    args: ["--proxy-server=http://127.0.0.1:1", "--proxy-bypass-list=<-loopback>"]
+    args: [
+      "--proxy-server=http://127.0.0.1:1", "--proxy-bypass-list=<-loopback>",
+      "--host-resolver-rules=MAP * ~NOTFOUND",
+      "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"
+    ]
   });
 }
 
-export async function scanPage(browser, rawUrl, profile, hosts, { transport = downloadAsset, state = "loaded" } = {}) {
-  const url = approvedUrl(rawUrl, hosts);
+export async function scanPage(browser, rawUrl, profile, { hosts, transport = downloadAsset, state = "loaded" } = {}) {
+  const original = publicHttpsUrl(rawUrl, hosts);
+  const deadline = Date.now() + 22000;
+  const signal = AbortSignal.timeout(22000);
+  const { url, asset: document } = await downloadPage(original, { transport, hosts, signal });
+  const documentUrl = new URL(url);
+  documentUrl.hash = "";
   const context = await browser.newContext({
     viewport: profile === "mobile" ? { width: 390, height: 844 } : { width: 1366, height: 768 },
     serviceWorkers: "block",
     acceptDownloads: false
   });
-  const deadline = Date.now() + 18000;
+  const expiry = setTimeout(() => { void context.close().catch(() => {}); }, Math.max(1, deadline - Date.now()));
+  const visitedHosts = new Set([url.hostname]);
+  let remainingBytes = 8 * 1024 * 1024 - document.body.length;
   let budget = 45;
-  let documentReceived = false;
+  let suppliedDocument = false;
   let omitted = 0;
   try {
     await context.routeWebSocket("**/*", route => route.close());
+    const page = await context.newPage();
     await context.route("**/*", async route => {
       try {
         const request = route.request();
-        const address = approvedUrl(request.url(), hosts);
+        const address = publicHttpsUrl(request.url(), hosts);
+        address.hash = "";
         const resourceType = request.resourceType();
-        if (address.origin !== url.origin || request.method() !== "GET" ||
-            !["document", "stylesheet", "script", "image", "font", "xhr", "fetch"].includes(resourceType) ||
-            budget-- <= 0 || Date.now() > deadline) {
-          omitted++;
-          await route.abort();
+        if (request.method() !== "GET") throw new Error("Método fuera del alcance");
+        const navigatesMainFrame = request.isNavigationRequest() && request.frame() === page.mainFrame();
+        if (navigatesMainFrame) {
+          if (suppliedDocument || address.href !== documentUrl.href) throw new Error("Navegación fuera del alcance");
+          suppliedDocument = true;
+          await route.fulfill(document);
           return;
         }
-        const asset = await transport(address);
-        if (request.isNavigationRequest() && resourceType === "document" && address.href.split("#")[0] === url.href.split("#")[0]) {
-          documentReceived = /^text\/html\b/i.test(asset.contentType);
+        const sameOrigin = address.origin === url.origin;
+        if ((!publicAssets.has(resourceType) && !(sameOrigin && firstPartyAssets.has(resourceType))) ||
+            budget-- <= 0 || remainingBytes <= 0 || (!visitedHosts.has(address.hostname) && visitedHosts.size >= 8)) {
+          throw new Error("Recurso fuera del alcance");
         }
+        signal.throwIfAborted();
+        visitedHosts.add(address.hostname);
+        const asset = await transport(address, { signal });
+        if (asset.redirect || asset.body.length > remainingBytes) throw new Error("Recurso fuera del alcance");
+        remainingBytes -= asset.body.length;
         await route.fulfill(asset);
       } catch {
         omitted++;
         await route.abort().catch(() => {});
       }
     });
-    const page = await context.newPage();
-    const response = await page.goto(url.href, { waitUntil: "load", timeout: 11000 });
-    if (!response?.ok() || !documentReceived) throw new Error("La URL no devolvió un documento HTML.");
-    const expiry = setTimeout(() => { void context.close().catch(() => {}); }, Math.max(1, deadline - Date.now()));
-    try {
-      const expanded = state === "details" ? await page.locator("details:not([open])").evaluateAll(sections => {
-        const sample = sections.slice(0, 10);
-        for (const section of sample) section.open = true;
-        return sample.length;
-      }) : 0;
-      const result = await new AxeBuilder({ page }).withTags(wcagTags).setLegacyMode(true).analyze();
-      const complete = [
-        ...ruleFindings(result.violations, "violation"), ...ruleFindings(result.incomplete, "review")
-      ];
-      const findings = complete.slice(0, 160);
-      return {
-        url: url.href, profile, state, expanded, checkedAt: result.timestamp, engine: result.testEngine,
-        viewport: page.viewportSize(), findings,
-        counts: { violations: result.violations.length, passed: result.passes.length, review: result.incomplete.length, inapplicable: result.inapplicable.length },
-        manual: reviewedManually, omitted, truncated: complete.length > findings.length
-      };
-    } finally {
-      clearTimeout(expiry);
-    }
+    const response = await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 11000 });
+    if (!response?.ok() || !suppliedDocument) throw new Error("La URL no devolvió un documento HTML.");
+    const loaded = await page.waitForLoadState("load", { timeout: 2500 }).then(() => true, () => false);
+    const expanded = state === "details" ? await page.locator("details:not([open])").evaluateAll(sections => {
+      const sample = sections.slice(0, 10);
+      for (const section of sample) section.open = true;
+      return sample.length;
+    }) : 0;
+    const result = await new AxeBuilder({ page }).withTags(wcagTags).setLegacyMode(true).analyze();
+    const complete = [
+      ...ruleFindings(result.violations, "violation"), ...ruleFindings(result.incomplete, "review")
+    ];
+    const findings = complete.slice(0, 160);
+    return {
+      url: original.href, finalUrl: url.href, profile, state, expanded, checkedAt: result.timestamp, engine: result.testEngine,
+      viewport: page.viewportSize(), findings,
+      counts: { violations: result.violations.length, passed: result.passes.length, review: result.incomplete.length, inapplicable: result.inapplicable.length },
+      manual: reviewedManually, omitted, incompleteLoad: !loaded, truncated: complete.length > findings.length
+    };
   } finally {
+    clearTimeout(expiry);
     await context.close().catch(() => {});
   }
 }
