@@ -36,7 +36,7 @@ Abre `index.html` directamente en Microsoft Edge o Google Chrome (no requiere se
 La página `auditoria.html` solicita a la API un análisis de hasta tres páginas públicas del mismo dominio aprobado. Chromium renderiza los recursos de ese origen y axe-core ejecuta sus reglas WCAG 2.2 A y AA. El informe incluye el perfil de pantalla, resultados técnicos y un campo para registrar evidencia manual. Se pueden comparar dos versiones o repetir la misma URL. La referencia se guarda en el navegador.
 
 - **Prueba de principio a fin:** usa «Ejemplo con barreras», ejecuta el análisis y guarda el resultado como referencia. Ejecuta «Ejemplo corregido», y luego «Ejemplo con formulario y error» para probar la evaluación de varias páginas. La versión inicial contiene bajo contraste y un botón sin nombre. En el ejemplo corregido también puedes repetir la auditoría con la sección de ayuda abierta eligiendo «Abrir secciones desplegables nativas».
-- **IA:** la API de OpenAI genera recomendaciones por hallazgo cuando se configura `OPENAI_API_KEY` en Render. La clave se queda en el servidor. Al proveedor se envían IDs internos, regla, criterio, tipo de elemento y mediciones numéricas. El diagnóstico técnico sigue disponible si falta la clave o falla el proveedor.
+- **IA:** Gemini 3.8 Flash genera recomendaciones por hallazgo cuando se configura `GEMINI_API_KEY` en Render. La clave se queda en el servidor. Al proveedor se envían IDs internos, regla, criterio, tipo de elemento y mediciones numéricas. El diagnóstico técnico sigue disponible si falta la clave o falla el proveedor.
 - **Alcance del piloto:** se limita a hosts HTTPS previamente aprobados, recursos del mismo origen, un máximo de tres URL por informe, sin autenticación de sitios y con límites de tiempo/concurrencia. Los recursos externos, redirecciones o recursos que exceden esos límites se informan como cobertura parcial. Para revisar otros estados, usa las URL que los exponen y registra también pruebas manuales.
 
 ### API en Render
@@ -45,8 +45,7 @@ El Blueprint `render.yaml` define un Web Service Docker a partir de `audit-api/`
 
 | Variable | Uso |
 | --- | --- |
-| `OPENAI_API_KEY` | Secreto de Render para habilitar el modelo. |
-| `OPENAI_MODEL` | Modelo con Structured Outputs. Predeterminado `gpt-4.1-mini`. |
+| `GEMINI_API_KEY` | Secreto de Render para habilitar `gemini-3.8-flash`. |
 | `AUDIT_ALLOWED_HOSTS` | Nombres de host previamente autorizados, separados por comas. El dominio de la demostración está incluido. |
 | `AUDIT_FRONTEND_ORIGINS` | Orígenes adicionales autorizados para usar la API, separados por comas. |
 

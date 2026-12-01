@@ -7,6 +7,3 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    envVars:
-      - key: OPENAI_MODEL
-        value: gpt-4.1-mini
