@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://a11ymentor-audit-api.onrender.com http://localhost:3030; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>Auditoría por URL con IA | A11yMentor</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css">
-  <script src="auditoria.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=audit-progress-1">
+  <script src="auditoria.js?v=audit-progress-1" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Saltar al contenido principal</a>
@@ -51,10 +51,10 @@
       </form>
       <div id="audit-progress-panel" class="audit-progress-panel" hidden>
         <div class="audit-progress-heading">
-          <label for="audit-progress">Progreso de la auditoría</label>
+          <label id="audit-progress-label" for="audit-progress">Progreso de la auditoría</label>
           <span id="audit-progress-percent" aria-hidden="true"></span>
         </div>
-        <progress id="audit-progress" max="100" value="0"></progress>
+        <progress id="audit-progress" max="100" value="0" aria-labelledby="audit-progress-label" aria-describedby="audit-progress-elapsed audit-progress-remaining"></progress>
         <div class="audit-progress-times">
           <span id="audit-progress-elapsed"></span>
           <span id="audit-progress-remaining"></span>
