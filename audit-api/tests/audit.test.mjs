@@ -1,20 +1,52 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { approvedUrl, publicIPv4 } from "../network.mjs";
+import { downloadAsset, downloadPage, publicHttpsUrl, publicIPv4 } from "../network.mjs";
 import { openBrowser, scanPage } from "../scan.mjs";
 import { recommend } from "../recommend.mjs";
 
-test("limita el origen a dominios aprobados y direcciones IPv4 públicas", () => {
+test("admite dominios HTTPS públicos y conserva una lista opcional", () => {
   const hosts = new Set(["demo.example"]);
-  assert.equal(approvedUrl("https://demo.example/form", hosts).hostname, "demo.example");
-  for (const url of ["http://demo.example", "https://other.example", "https://demo.example:8080", "https://user@demo.example"]) {
-    assert.throws(() => approvedUrl(url, hosts));
+  assert.equal(publicHttpsUrl("https://demo.example/form", hosts).hostname, "demo.example");
+  assert.equal(publicHttpsUrl("https://other.example./form").hostname, "other.example");
+  assert.throws(() => publicHttpsUrl("https://other.example", hosts));
+  for (const url of ["http://demo.example", "https://127.0.0.1", "https://[::1]", "https://demo.localhost",
+    "https://nodo.internal", "https://demo.example:8080", "https://user@demo.example"]) {
+    assert.throws(() => publicHttpsUrl(url));
   }
   assert.equal(publicIPv4("8.8.8.8"), true);
-  for (const address of ["127.0.0.1", "169.254.169.254", "10.2.3.4", "::1", "100.64.0.1", "192.0.2.1"]) {
+  for (const address of ["127.0.0.1", "169.254.169.254", "10.2.3.4", "::1", "100.64.0.1",
+    "192.0.2.1", "192.0.0.8", "192.88.99.1", "168.63.129.16"]) {
     assert.equal(publicIPv4(address), false, address);
   }
+});
+
+test("detiene la descarga si el DNS incluye direcciones privadas", async () => {
+  await assert.rejects(downloadAsset("https://demo.example", {
+    resolve4: async () => ["8.8.8.8", "10.2.3.4"]
+  }), /dirección pública permitida/);
+});
+
+test("valida cada redirección del documento, conserva el fragmento y detecta ciclos", async () => {
+  const html = { contentType: "text/html", body: Buffer.from("<h1>Documento</h1>") };
+  const requested = [];
+  const transport = async url => {
+    requested.push(url.href);
+    return url.hostname === "demo.example" ? { redirect: "https://www.demo.example/final" } : html;
+  };
+  const page = await downloadPage("https://demo.example/#contenido", { transport });
+  assert.equal(page.url.href, "https://www.demo.example/final#contenido");
+  assert.deepEqual(requested, ["https://demo.example/", "https://www.demo.example/final"]);
+
+  let attempted = 0;
+  await assert.rejects(downloadPage("https://demo.example", { transport: async () => {
+    attempted++;
+    return { redirect: "https://local.internal/" };
+  } }), /HTTPS de un dominio público/);
+  assert.equal(attempted, 1);
+  await assert.rejects(downloadPage("https://demo.example", {
+    transport: async () => ({ redirect: "/" })
+  }), /límite de redirecciones/);
 });
 
 test("la IA recibe evidencia estructurada y el informe técnico sigue disponible si el proveedor falla", async () => {
@@ -47,17 +79,24 @@ test("la IA recibe evidencia estructurada y el informe técnico sigue disponible
 test("Chromium y axe detectan barreras renderizadas y confirman el resultado en el ejemplo corregido", async () => {
   const executablePath = process.env.AUDIT_BROWSER_EXECUTABLE;
   const browser = await openBrowser(executablePath ? { executablePath } : {});
-  const hosts = new Set(["demo.example"]);
   const fixtures = new URL("../../demos/", import.meta.url);
-  const transport = async url => ({
-    status: 200,
-    contentType: url.pathname.endsWith(".css") ? "text/css" : "text/html",
-    body: await readFile(new URL(url.pathname.split("/").at(-1), fixtures))
-  });
+  const seen = new Set();
+  const transport = async url => {
+    seen.add(url.href);
+    if (url.pathname === "/entrada") return { redirect: "/formulario-inicial.html" };
+    const css = url.pathname.endsWith(".css");
+    const file = await readFile(new URL(url.pathname.split("/").at(-1), fixtures));
+    return {
+      status: 200, contentType: css ? "text/css" : "text/html",
+      body: css ? file : Buffer.from(file.toString().replace('href="formularios.css"', 'href="https://cdn.example/formularios.css"'))
+    };
+  };
   try {
-    const before = await scanPage(browser, "https://demo.example/formulario-inicial.html", "desktop", hosts, { transport });
-    const after = await scanPage(browser, "https://demo.example/formulario-corregido.html", "desktop", hosts, { transport, state: "details" });
-    const error = await scanPage(browser, "https://demo.example/formulario-con-error.html", "mobile", hosts, { transport });
+    const before = await scanPage(browser, "https://demo.example/entrada", "desktop", { transport });
+    assert.equal(before.finalUrl, "https://demo.example/formulario-inicial.html");
+    assert.ok(seen.has("https://cdn.example/formularios.css"));
+    const after = await scanPage(browser, "https://demo.example/formulario-corregido.html", "desktop", { transport, state: "details" });
+    const error = await scanPage(browser, "https://demo.example/formulario-con-error.html", "mobile", { transport });
     const failed = new Set(before.findings.filter(item => item.status === "violation").map(item => item.rule));
     assert.ok(failed.has("color-contrast"));
     assert.ok(failed.has("button-name"));
