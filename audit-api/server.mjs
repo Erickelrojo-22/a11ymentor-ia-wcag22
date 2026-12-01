@@ -9,7 +9,6 @@ const hosts = new Set([demoHost, ...(process.env.AUDIT_ALLOWED_HOSTS || "").spli
 const origins = new Set(["https://" + demoHost, ...(process.env.AUDIT_FRONTEND_ORIGINS || "").split(",")]
   .map(origin => origin.trim()).filter(Boolean));
 const localBrowserPath = process.env.AUDIT_BROWSER_EXECUTABLE;
-const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
 const windowMs = 60000;
 const limits = new Map();
 let attempts = 0;
@@ -147,7 +146,7 @@ const server = createServer(async (request, response) => {
     if (response.destroyed) return;
     const successful = scans.filter(scan => !scan.error);
     const ai = successful.length
-      ? await recommend(successful, { key: process.env.OPENAI_API_KEY, model })
+      ? await recommend(successful, { key: process.env.GEMINI_API_KEY })
       : { status: "no-findings", recommendations: [] };
     send(response, 200, { scans, ai });
   } catch (error) {
