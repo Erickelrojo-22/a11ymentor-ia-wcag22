@@ -586,6 +586,31 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 .url-audit { display: grid; gap: 1rem; }
 .url-audit .panel { max-width: 100%; min-width: 0; }
 .url-audit #url-status:empty { display: none; }
+.audit-progress-panel {
+  margin-block-start: 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--surface-alt);
+}
+.audit-progress-heading, .audit-progress-times {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+}
+.audit-progress-heading { font-weight: 700; }
+.audit-progress-times { font-size: .9rem; color: var(--muted); }
+.audit-progress-panel progress {
+  display: block;
+  width: 100%;
+  height: .9rem;
+  margin-block: .6rem;
+  accent-color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .audit-progress-panel progress:indeterminate { visibility: hidden; }
+}
 .url-page-result, .audit-comparison { margin-block-start: 1rem; overflow-wrap: anywhere; }
 .url-page-result + .url-page-result { border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
 .url-audit details { margin-block: .5rem; }

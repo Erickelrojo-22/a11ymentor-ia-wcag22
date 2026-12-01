@@ -49,6 +49,17 @@
           <button id="use-states" type="button" class="secondary">Ejemplo con formulario y error</button>
         </div>
       </form>
+      <div id="audit-progress-panel" class="audit-progress-panel" hidden>
+        <div class="audit-progress-heading">
+          <label for="audit-progress">Progreso de la auditoría</label>
+          <span id="audit-progress-percent" aria-hidden="true"></span>
+        </div>
+        <progress id="audit-progress" max="100" value="0"></progress>
+        <div class="audit-progress-times">
+          <span id="audit-progress-elapsed"></span>
+          <span id="audit-progress-remaining"></span>
+        </div>
+      </div>
       <p id="url-status" class="callout" role="status"></p>
     </section>
     <section class="panel" aria-labelledby="compare-title">

@@ -13,6 +13,7 @@ const impactLabels = { critical: "Crítico", serious: "Alto", moderate: "Medio",
 
 let latest;
 let baseline = readBaseline();
+let recentAudit;
 
 function create(tag, text, className) {
   const node = document.createElement(tag);
@@ -226,6 +227,55 @@ el("clear-baseline").addEventListener("click", () => {
   }
 });
 
+function formatDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? minutes + " min " + (seconds % 60) + " s" : seconds + " s";
+}
+
+function startAuditProgress(pageCount) {
+  const panel = el("audit-progress-panel");
+  const bar = el("audit-progress");
+  const percent = el("audit-progress-percent");
+  const elapsedLabel = el("audit-progress-elapsed");
+  const remainingLabel = el("audit-progress-remaining");
+  const started = performance.now();
+  const recent = recentAudit && started - recentAudit.ended < 300000 ? recentAudit : null;
+  const estimate = recent
+    ? Math.max(4, Math.ceil(recent.duration * (pageCount + 1) / (recent.pages + 1) * 1.25))
+    : 18 + (pageCount - 1) * 10;
+
+  function update() {
+    const elapsed = Math.floor((performance.now() - started) / 1000);
+    elapsedLabel.textContent = "Transcurrido: " + formatDuration(elapsed);
+    const remaining = estimate - elapsed;
+    if (remaining <= 0) {
+      bar.removeAttribute("value");
+      percent.textContent = "En curso";
+      remainingLabel.textContent = "El análisis está tardando más de lo estimado.";
+      return;
+    }
+    bar.value = Math.min(95, Math.floor(100 * elapsed / estimate));
+    percent.textContent = bar.value + " % estimado";
+    remainingLabel.textContent = "Tiempo restante estimado: " + formatDuration(remaining);
+  }
+
+  panel.hidden = false;
+  update();
+  const timer = setInterval(update, 1000);
+  return ({ completed, successful }) => {
+    clearInterval(timer);
+    panel.hidden = !completed;
+    if (!completed) return;
+    const ended = performance.now();
+    const duration = (ended - started) / 1000;
+    if (successful) recentAudit = { duration, pages: pageCount, ended };
+    bar.value = 100;
+    percent.textContent = "100 %";
+    elapsedLabel.textContent = "Transcurrido: " + formatDuration(Math.max(1, Math.round(duration)));
+    remainingLabel.textContent = "Auditoría finalizada";
+  };
+}
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const button = el("audit-submit");
@@ -237,7 +287,10 @@ form.addEventListener("submit", async event => {
     return;
   }
   button.disabled = true;
-  status.textContent = "Analizando las páginas. El primer análisis puede tardar hasta dos minutos.";
+  status.textContent = "Analizando las páginas.";
+  const finishProgress = startAuditProgress(new Set(values).size);
+  let completed = false;
+  let successful = false;
   try {
     const response = await fetch(apiOrigin + "/api/audits", {
       method: "POST",
@@ -254,11 +307,17 @@ form.addEventListener("submit", async event => {
     renderResults();
     renderComparison();
     el("url-results-section").hidden = false;
-    status.textContent = "Evaluación finalizada. Revisa los resultados.";
+    completed = true;
+    successful = report.scans.every(scan => !scan.error);
+    status.textContent = successful ? "Evaluación finalizada. Revisa los resultados." :
+      "Evaluación finalizada. Revisa las páginas que no pudieron analizarse.";
     el("url-results-title").focus();
-  } catch {
-    status.textContent = "No se pudo conectar con el servicio de auditoría. Verifica que esté disponible e inténtalo de nuevo.";
+  } catch (error) {
+    status.textContent = error.name === "TimeoutError"
+      ? "La auditoría excedió el tiempo de espera. Inténtalo de nuevo."
+      : "No se pudo conectar con el servicio de auditoría. Verifica que esté disponible e inténtalo de nuevo.";
   } finally {
+    finishProgress({ completed, successful });
     button.disabled = false;
   }
 });
