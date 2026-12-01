@@ -38,7 +38,7 @@ export function ruleFindings(rules, status) {
       const matchingCheck = [...(node.any || []), ...(node.all || []), ...(node.none || [])]
         .find(check => Number.isFinite(check.data?.contrastRatio));
       const details = matchingCheck?.data?.contrastRatio;
-      const minimum = matchingCheck?.data?.expectedContrastRatio;
+      const minimum = /^([0-9]+(?:\.[0-9]+)?)(?::1)?$/.exec(String(matchingCheck?.data?.expectedContrastRatio))?.[1];
       return {
         rule: rule.id, status, title: rule.help, help: safeHelpUrl(rule.helpUrl),
         impact: node.impact || rule.impact || null, criteria, groups, target, element,
@@ -56,7 +56,7 @@ export async function openBrowser(options = {}) {
   });
 }
 
-export async function scanPage(browser, rawUrl, profile, hosts, transport = downloadAsset) {
+export async function scanPage(browser, rawUrl, profile, hosts, { transport = downloadAsset, state = "loaded" } = {}) {
   const url = approvedUrl(rawUrl, hosts);
   const context = await browser.newContext({
     viewport: profile === "mobile" ? { width: 390, height: 844 } : { width: 1366, height: 768 },
@@ -96,13 +96,18 @@ export async function scanPage(browser, rawUrl, profile, hosts, transport = down
     if (!response?.ok() || !documentReceived) throw new Error("La URL no devolvió un documento HTML.");
     const expiry = setTimeout(() => { void context.close().catch(() => {}); }, Math.max(1, deadline - Date.now()));
     try {
+      const expanded = state === "details" ? await page.locator("details:not([open])").evaluateAll(sections => {
+        const sample = sections.slice(0, 10);
+        for (const section of sample) section.open = true;
+        return sample.length;
+      }) : 0;
       const result = await new AxeBuilder({ page }).withTags(wcagTags).setLegacyMode(true).analyze();
       const complete = [
         ...ruleFindings(result.violations, "violation"), ...ruleFindings(result.incomplete, "review")
       ];
       const findings = complete.slice(0, 160);
       return {
-        url: url.href, profile, checkedAt: result.timestamp, engine: result.testEngine,
+        url: url.href, profile, state, expanded, checkedAt: result.timestamp, engine: result.testEngine,
         viewport: page.viewportSize(), findings,
         counts: { violations: result.violations.length, passed: result.passes.length, review: result.incomplete.length, inapplicable: result.inapplicable.length },
         manual: reviewedManually, omitted, truncated: complete.length > findings.length

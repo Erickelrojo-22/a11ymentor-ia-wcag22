@@ -77,7 +77,9 @@ function auditInput(value) {
   if (new Set(urls.map(url => new URL(url).origin)).size > 1) {
     throw new Error("Usa páginas del mismo dominio en la misma evaluación.");
   }
-  return { urls, profile: value.profile };
+  const state = value.state ?? "loaded";
+  if (!["loaded", "details"].includes(state)) throw new Error("Selecciona un estado de página válido.");
+  return { urls, profile: value.profile, state };
 }
 
 const server = createServer(async (request, response) => {
@@ -134,7 +136,7 @@ const server = createServer(async (request, response) => {
     for (const url of input.urls) {
       if (response.destroyed) return;
       try {
-        const scan = await scanPage(browser, url, input.profile, hosts);
+        const scan = await scanPage(browser, url, input.profile, hosts, { state: input.state });
         scan.findings.forEach((finding, index) => { finding.id = "p" + (scans.length + 1) + "-h" + (index + 1); });
         scans.push(scan);
       } catch (error) {
