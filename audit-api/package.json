@@ -1,0 +1,18 @@
+{
+  "name": "a11ymentor-audit-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "ipaddr.js": "2.2.0",
+    "playwright": "1.65.1"
+  }
+}
