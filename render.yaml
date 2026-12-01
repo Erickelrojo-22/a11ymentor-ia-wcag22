@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: a11ymentor-audit-api
+    runtime: docker
+    plan: free
+    rootDir: audit-api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini

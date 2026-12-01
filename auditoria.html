@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://a11ymentor-audit-api.onrender.com http://localhost:3030; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Auditoría por URL con IA | A11yMentor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="auditoria.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido principal</a>
+  <header class="header">
+    <div class="header-inner">
+      <a class="a11y-entry" href="index.html">A11yMentor IA</a>
+      <a href="index.html">Revisar un fragmento HTML</a>
+    </div>
+  </header>
+  <main id="main" class="shell url-audit">
+    <h1>Evaluación de accesibilidad por URL</h1>
+    <p>Audita hasta tres páginas públicas del mismo dominio autorizado. Obtén evidencia de WCAG 2.2 A/AA y recomendaciones con IA.</p>
+    <section class="panel" aria-labelledby="audit-config">
+      <h2 id="audit-config">Configurar evaluación</h2>
+      <form id="url-audit-form">
+        <div class="field">
+          <label for="audit-urls">Enlaces de las páginas</label>
+          <p id="url-instructions" class="hint">Escribe una URL HTTPS por línea. Usa un dominio aprobado para este piloto.</p>
+          <textarea id="audit-urls" rows="3" maxlength="2110" aria-describedby="url-instructions" required></textarea>
+        </div>
+        <div class="field">
+          <label for="audit-profile">Pantalla</label>
+          <select id="audit-profile">
+            <option value="desktop">Escritorio (1366 × 768)</option>
+            <option value="mobile">Móvil (390 × 844)</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button id="audit-submit" type="submit" class="primary">Analizar páginas</button>
+          <button id="use-before" type="button" class="secondary">Ejemplo con barreras</button>
+          <button id="use-after" type="button" class="secondary">Ejemplo corregido</button>
+          <button id="use-states" type="button" class="secondary">Ejemplo con formulario y error</button>
+        </div>
+      </form>
+      <p id="url-status" class="callout" role="status"></p>
+    </section>
+    <section class="panel" aria-labelledby="compare-title">
+      <h2 id="compare-title">Comparar evaluaciones</h2>
+      <p id="baseline-info">Puedes guardar un resultado de referencia en este navegador y compararlo con el siguiente.</p>
+      <div class="actions">
+        <button id="save-baseline" type="button" class="secondary" disabled>Guardar resultado actual como referencia</button>
+        <button id="clear-baseline" type="button" class="secondary" disabled>Quitar referencia</button>
+      </div>
+      <div id="comparison"></div>
+    </section>
+    <section id="url-results-section" class="panel" aria-labelledby="url-results-title" hidden>
+      <h2 id="url-results-title" tabindex="-1">Resultado de la evaluación</h2>
+      <div class="report-filter-bar">
+        <label for="url-filter">Enfoque por discapacidad</label>
+        <select id="url-filter">
+          <option value="all">Todas las categorías</option>
+          <option value="visual">Visual</option>
+          <option value="auditiva">Auditiva</option>
+          <option value="motriz">Motriz</option>
+          <option value="cognitiva">Cognitiva</option>
+          <option value="habla">Habla / Voz</option>
+          <option value="vestibular">Vestibular / Fotosensibilidad</option>
+        </select>
+        <button id="url-print" type="button" class="secondary">Imprimir o guardar PDF</button>
+      </div>
+      <p id="ia-status" class="hint"></p>
+      <div id="url-results"></div>
+    </section>
+  </main>
+</body>
+</html>

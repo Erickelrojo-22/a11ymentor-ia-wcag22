@@ -1,0 +1,248 @@
+"use strict";
+
+const el = id => document.getElementById(id);
+const form = el("url-audit-form");
+const urls = el("audit-urls");
+const status = el("url-status");
+const filter = el("url-filter");
+const storageKey = "a11ymentor.url-reference.v1";
+const demoOrigin = "https://a11ymentor-ia-wcag22.onrender.com";
+const apiOrigin = ["localhost", "127.0.0.1"].includes(location.hostname)
+  ? "http://localhost:3030" : "https://a11ymentor-audit-api.onrender.com";
+const impactLabels = { critical: "Crítico", serious: "Alto", moderate: "Medio", minor: "Leve" };
+
+let latest;
+let baseline = readBaseline();
+
+function create(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function readBaseline() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved) && saved.length && saved.every(scan => Array.isArray(scan.findings) && typeof scan.url === "string" && typeof scan.checkedAt === "string")) return saved;
+  } catch {
+    return [];
+  }
+  return [];
+}
+
+function dateLabel(value) {
+  const date = new Date(value);
+  return Number.isNaN(+date) ? "" : date.toLocaleString("es-EC");
+}
+
+function comparisonKey(finding) {
+  return [finding.rule, finding.target].join("|");
+}
+
+function compareFindings(reference, current) {
+  const past = new Map(reference.findings.filter(item => item.status === "violation").map(item => [comparisonKey(item), item]));
+  const present = new Map(current.findings.filter(item => item.status === "violation").map(item => [comparisonKey(item), item]));
+  const pending = new Set(current.findings.filter(item => item.status === "review").map(comparisonKey));
+  const newFindings = [...present].filter(([key]) => !past.has(key)).map(([, value]) => value);
+  const recurring = [...present].filter(([key]) => past.has(key)).map(([, value]) => value);
+  const noLongerDetected = [...past].filter(([key]) => !present.has(key) && !pending.has(key)).map(([, value]) => value);
+  const requiresReview = [...past].filter(([key]) => !present.has(key) && pending.has(key)).map(([, value]) => value);
+  return { newFindings, recurring, noLongerDetected, requiresReview };
+}
+
+function showDifferences(destination, name, findings) {
+  const details = create("details");
+  details.append(create("summary", name + " (" + findings.length + ")"));
+  if (findings.length) {
+    const list = create("ul");
+    for (const item of findings) list.append(create("li", item.title + (item.target ? " · " + item.target : "")));
+    details.append(list);
+  }
+  destination.append(details);
+}
+
+function renderComparison() {
+  const container = el("comparison");
+  const currentScans = latest?.scans.filter(scan => !scan.error) || [];
+  container.replaceChildren();
+  el("baseline-info").textContent = baseline.length
+    ? "Referencia guardada " + dateLabel(baseline[0].checkedAt) + " · " + baseline.length + (baseline.length === 1 ? " página." : " páginas.")
+    : "Puedes guardar un resultado de referencia en este navegador y compararlo con el siguiente.";
+  el("clear-baseline").disabled = !baseline.length;
+  el("save-baseline").disabled = !currentScans.length;
+  if (!baseline.length || !currentScans.length) return;
+
+  const singlePair = baseline.length === 1 && currentScans.length === 1 &&
+    new URL(baseline[0].url).origin === new URL(currentScans[0].url).origin;
+  for (const scan of currentScans) {
+    const previous = baseline.find(entry => entry.url === scan.url) || (singlePair ? baseline[0] : null);
+    if (!previous) continue;
+    if (previous.checkedAt === scan.checkedAt && previous.url === scan.url) continue;
+    const block = create("div", "", "audit-comparison");
+    block.append(create("h3", "Comparación con la referencia"),
+      create("p", previous.url + " → " + scan.url));
+    container.append(block);
+    if (previous.profile !== scan.profile || previous.truncated || scan.truncated ||
+        previous.engine?.version !== scan.engine?.version) {
+      block.append(create("p", "Usa el mismo perfil y la misma versión del motor. Los informes con resultados resumidos requieren revisión manual."));
+      continue;
+    }
+    const delta = compareFindings(previous, scan);
+    showDifferences(block, "Nuevas", delta.newFindings);
+    showDifferences(block, "Persisten", delta.recurring);
+    showDifferences(block, "Ya no detectadas", delta.noLongerDetected);
+    showDifferences(block, "Requieren verificar", delta.requiresReview);
+    block.append(create("p", "La comparación usa la regla y el selector. Si cambió la estructura o faltaron recursos, confirma el resultado en la página.", "hint"));
+  }
+}
+
+function renderFinding(list, finding, recommendations) {
+  const entry = create("li");
+  entry.append(create("strong", finding.title));
+  entry.append(create("p", [finding.criteria.length ? "WCAG " + finding.criteria.join(", ") : "Regla " + finding.rule,
+    impactLabels[finding.impact]].filter(Boolean).join(" · "), "finding-meta"));
+  if (finding.target) {
+    const evidence = create("p", "Elemento ");
+    evidence.append(create("code", finding.target));
+    entry.append(evidence);
+  }
+  if (finding.contrast) entry.append(create("p", "Contraste medido " + finding.contrast.ratio + ":1." +
+    (finding.contrast.minimum ? " Mínimo para este elemento " + finding.contrast.minimum + ":1." : "")));
+  if (finding.help) {
+    const link = create("a", "Consultar la regla");
+    link.href = finding.help;
+    entry.append(link);
+  }
+  const advice = recommendations.get(finding.id);
+  if (advice) {
+    const content = create("details");
+    content.append(create("summary", "Recomendación de IA"), create("p", advice.impact), create("p", advice.correction));
+    if (advice.example) content.append(create("pre", advice.example));
+    content.append(create("p", "Verificación sugerida. " + advice.verification));
+    entry.append(content);
+  }
+  list.append(entry);
+}
+
+function renderResults() {
+  const results = el("url-results");
+  results.replaceChildren();
+  const messages = {
+    generated: "La IA generó recomendaciones para los hallazgos priorizados. Valida cada corrección en la página.",
+    "not-configured": "Las recomendaciones de IA están pendientes de configuración. El diagnóstico técnico está disponible.",
+    unavailable: "El proveedor de IA no respondió. El diagnóstico técnico está disponible.",
+    "no-findings": "La IA requiere hallazgos técnicos para sugerir correcciones."
+  };
+  el("ia-status").textContent = messages[latest.ai.status];
+  const recommendations = new Map(latest.ai.recommendations.map(advice => [advice.findingId, advice]));
+  for (const scan of latest.scans) {
+    const section = create("section", "", "url-page-result");
+    section.append(create("h3", scan.url));
+    results.append(section);
+    if (scan.error) {
+      section.append(create("p", scan.error));
+      continue;
+    }
+    section.append(create("p", scan.viewport.width + " × " + scan.viewport.height + " · " + dateLabel(scan.checkedAt) +
+      " · " + scan.engine.name + " " + scan.engine.version, "hint"));
+    section.append(create("p", scan.counts.violations + " reglas con fallos · " + scan.counts.passed +
+      " reglas con comprobaciones superadas · " + scan.counts.review + " pendientes de verificar · " +
+      scan.counts.inapplicable + " sin elementos aplicables."));
+    if (scan.omitted || scan.truncated) {
+      const notes = [];
+      if (scan.omitted) notes.push("Recursos excluidos o sin respuesta: " + scan.omitted + ". El resultado puede tener cobertura parcial.");
+      if (scan.truncated) notes.push("El informe muestra los primeros 160 elementos afectados.");
+      section.append(create("p", notes.join(" "), "callout"));
+    }
+    const visible = scan.findings.filter(finding => filter.value === "all" || finding.groups.includes(filter.value));
+    for (const [statusName, heading] of [["violation", "Fallos detectados"], ["review", "Resultados pendientes de verificar"]]) {
+      section.append(create("h4", heading));
+      const matches = visible.filter(finding => finding.status === statusName);
+      if (!matches.length) {
+        section.append(create("p", "Sin resultados de este tipo para el filtro actual."));
+        continue;
+      }
+      const list = create("ul", "", "findings");
+      for (const finding of matches) renderFinding(list, finding, recommendations);
+      section.append(list);
+    }
+    const manual = create("details");
+    manual.append(create("summary", "Pruebas que requieren revisión manual"));
+    const list = create("ul");
+    for (const label of scan.manual) list.append(create("li", label));
+    manual.append(list);
+    section.append(manual);
+  }
+}
+
+function useDemos(...paths) {
+  urls.value = paths.map(path => demoOrigin + "/demos/" + path).join("\n");
+  urls.focus();
+}
+
+el("use-before").addEventListener("click", () => useDemos("formulario-inicial.html"));
+el("use-after").addEventListener("click", () => useDemos("formulario-corregido.html"));
+el("use-states").addEventListener("click", () => useDemos("formulario-corregido.html", "formulario-con-error.html"));
+el("url-print").addEventListener("click", () => window.print());
+filter.addEventListener("change", renderResults);
+el("save-baseline").addEventListener("click", () => {
+  const reference = latest.scans.filter(scan => !scan.error);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(reference));
+    baseline = reference;
+    renderComparison();
+    status.textContent = "Resultado guardado como referencia.";
+  } catch {
+    status.textContent = "El navegador impidió guardar la referencia.";
+  }
+});
+el("clear-baseline").addEventListener("click", () => {
+  try {
+    localStorage.removeItem(storageKey);
+    baseline = [];
+    renderComparison();
+    status.textContent = "Referencia eliminada de este navegador.";
+  } catch {
+    status.textContent = "El navegador impidió quitar la referencia.";
+  }
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = el("audit-submit");
+  if (button.disabled) return;
+  const values = urls.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (!values.length || values.length > 3) {
+    status.textContent = "Escribe de uno a tres enlaces, uno por línea.";
+    urls.focus();
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Analizando las páginas. Puede tardar hasta un minuto.";
+  try {
+    const response = await fetch(apiOrigin + "/api/audits", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ urls: values, profile: el("audit-profile").value }),
+      signal: AbortSignal.timeout(85000)
+    });
+    const report = await response.json();
+    if (!response.ok) {
+      status.textContent = report.error || "El servicio no pudo completar el análisis.";
+      return;
+    }
+    latest = report;
+    renderResults();
+    renderComparison();
+    el("url-results-section").hidden = false;
+    status.textContent = "Evaluación finalizada. Revisa los resultados.";
+    el("url-results-title").focus();
+  } catch {
+    status.textContent = "No se pudo conectar con el servicio de auditoría. Verifica que esté disponible e inténtalo de nuevo.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+renderComparison();
