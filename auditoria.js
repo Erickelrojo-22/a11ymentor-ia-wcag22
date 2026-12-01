@@ -178,15 +178,17 @@ function renderResults() {
       section.append(create("p", scan.error));
       continue;
     }
+    if (scan.finalUrl && scan.finalUrl !== scan.url) section.append(create("p", "URL evaluada tras la redirección: " + scan.finalUrl, "hint"));
     section.append(create("p", scan.viewport.width + " × " + scan.viewport.height + " · " + dateLabel(scan.checkedAt) +
       " · " + scan.engine.name + " " + scan.engine.version, "hint"));
     if (scan.state === "details") section.append(create("p", "Secciones desplegables abiertas para la evaluación: " + scan.expanded + "."));
     section.append(create("p", scan.counts.violations + " reglas con fallos · " + scan.counts.passed +
       " reglas con comprobaciones superadas · " + scan.counts.review + " pendientes de verificar · " +
       scan.counts.inapplicable + " sin elementos aplicables."));
-    if (scan.omitted || scan.truncated) {
+    if (scan.omitted || scan.incompleteLoad || scan.truncated) {
       const notes = [];
       if (scan.omitted) notes.push("Recursos excluidos o sin respuesta: " + scan.omitted + ". El resultado puede tener cobertura parcial.");
+      if (scan.incompleteLoad) notes.push("La página seguía cargando al iniciar las comprobaciones.");
       if (scan.truncated) notes.push("El informe muestra los primeros 160 elementos afectados.");
       section.append(create("p", notes.join(" "), "callout"));
     }
