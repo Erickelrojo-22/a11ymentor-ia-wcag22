@@ -44,10 +44,36 @@ export function ruleFindings(rules, status) {
       return {
         rule: rule.id, status, title: rule.help, help: safeHelpUrl(rule.helpUrl),
         impact: node.impact || rule.impact || null, criteria, groups, target, element,
+        fragment: (node.html || "").slice(0, 360),
         contrast: Number.isFinite(details) ? { ratio: details, minimum: Number.isFinite(Number(minimum)) ? Number(minimum) : null } : null
       };
     });
   });
+}
+
+async function locateFindings(page, findings) {
+  const selectors = [...new Set(findings.map(finding => finding.target).filter(Boolean))];
+  const locations = await page.evaluate(targets => targets.map(selector => {
+    try {
+      const matches = document.querySelectorAll(selector);
+      if (matches.length !== 1) return null;
+      const element = matches[0];
+      const region = element.closest("form, main, nav, aside, header, footer, section, article, dialog, head");
+      if (!region) return null;
+      const heading = region.getAttribute("aria-label") ||
+        region.querySelector("legend, h1, h2, h3, h4, h5, h6")?.textContent.trim() || "";
+      const tag = region.localName;
+      const index = [...document.querySelectorAll(tag)].indexOf(region);
+      return { region: tag, position: index + 1, heading: heading.replace(/\s+/g, " ").slice(0, 90) };
+    } catch {
+      return null;
+    }
+  }), selectors).catch(() => []);
+  const bySelector = new Map(selectors.map((selector, index) => [selector, locations[index]]));
+  for (const finding of findings) {
+    const location = bySelector.get(finding.target);
+    if (location) finding.location = location;
+  }
 }
 
 export async function openBrowser(options = {}) {
@@ -126,6 +152,7 @@ export async function scanPage(browser, rawUrl, profile, { hosts, transport = do
       ...ruleFindings(result.violations, "violation"), ...ruleFindings(result.incomplete, "review")
     ];
     const findings = complete.slice(0, 160);
+    await locateFindings(page, findings);
     return {
       url: original.href, finalUrl: url.href, profile, state, expanded, checkedAt: result.timestamp, engine: result.testEngine,
       viewport: page.viewportSize(), findings,

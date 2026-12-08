@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { publicHttpsUrl } from "./network.mjs";
 import { openBrowser, scanPage } from "./scan.mjs";
-import { recommend } from "./recommend.mjs";
+import { htmlFindings, recommend } from "./recommend.mjs";
 
 const demoHost = "a11ymentor-ia-wcag22.onrender.com";
 const configuredHosts = (process.env.AUDIT_ALLOWED_HOSTS || "").split(",")
@@ -15,6 +15,7 @@ const limits = new Map();
 let attempts = 0;
 let active = 0;
 let browserPromise;
+const aiOptions = { key: process.env.OPENAI_API_KEY?.trim(), model: process.env.OPENAI_MODEL?.trim() || undefined };
 
 function browserInstance() {
   if (!browserPromise) {
@@ -92,7 +93,8 @@ const server = createServer(async (request, response) => {
     send(response, 200, { status: "ok" });
     return;
   }
-  if (request.url !== "/api/audits") {
+  const isHtmlAdvice = request.url === "/api/recommendations/html";
+  if (request.url !== "/api/audits" && !isHtmlAdvice) {
     send(response, 404, { error: "Ruta no encontrada." });
     return;
   }
@@ -112,7 +114,8 @@ const server = createServer(async (request, response) => {
 
   let input;
   try {
-    input = auditInput(await readJson(request));
+    const json = await readJson(request);
+    input = isHtmlAdvice ? htmlFindings(json) : auditInput(json);
   } catch (error) {
     send(response, 400, { error: error.message });
     return;
@@ -131,6 +134,10 @@ const server = createServer(async (request, response) => {
   attempts++;
   active++;
   try {
+    if (isHtmlAdvice) {
+      send(response, 200, await recommend([{ findings: input }], aiOptions));
+      return;
+    }
     const browser = await browserInstance();
     const scans = [];
     for (const url of input.urls) {
@@ -147,7 +154,7 @@ const server = createServer(async (request, response) => {
     if (response.destroyed) return;
     const successful = scans.filter(scan => !scan.error);
     const ai = successful.length
-      ? await recommend(successful, { key: process.env.GEMINI_API_KEY })
+      ? await recommend(successful, aiOptions)
       : { status: "no-findings", recommendations: [] };
     send(response, 200, { scans, ai });
   } catch (error) {
