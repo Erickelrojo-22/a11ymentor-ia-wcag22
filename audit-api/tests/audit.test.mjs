@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { downloadAsset, downloadPage, publicHttpsUrl, publicIPv4 } from "../network.mjs";
 import { openBrowser, scanPage } from "../scan.mjs";
-import { recommend } from "../recommend.mjs";
+import { defaultOpenAIModel, htmlFindings, recommend } from "../recommend.mjs";
 
 test("admite dominios HTTPS públicos y conserva una lista opcional", () => {
   const hosts = new Set(["demo.example"]);
@@ -51,29 +52,44 @@ test("valida cada redirección del documento, conserva el fragmento y detecta ci
 
 test("la IA recibe evidencia estructurada y el informe técnico sigue disponible si el proveedor falla", async () => {
   const findings = [{ id: "p1-h1", status: "violation", rule: "button-name", criteria: ["4.1.2"], title: "Name buttons",
-    element: "button", target: "#privado", html: "texto privado" }];
+    element: "button", target: "#privado", fragment: "texto privado",
+    location: { region: "form", heading: "Título privado" } }];
   const scans = [{ url: "https://sitioprivado.example", findings }];
   assert.equal((await recommend(scans, {})).status, "not-configured");
   const advice = { findingId: "p1-h1", impact: "Impacto", correction: "Corrección", example: "", verification: "Prueba" };
   const response = await recommend(scans, {
     key: "test", send: async (url, options) => {
-      assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/interactions");
-      assert.equal(options.headers["x-goog-api-key"], "test");
+      assert.equal(url, "https://api.openai.com/v1/responses");
+      assert.equal(options.headers.authorization, "Bearer test");
       const request = JSON.parse(options.body);
-      assert.equal(request.model, "gemini-3.8-flash");
-      assert.equal(request.response_format.mime_type, "application/json");
+      assert.equal(request.model, defaultOpenAIModel);
+      assert.equal(request.text.format.type, "json_schema");
+      assert.equal(request.text.format.strict, true);
       assert.equal(request.store, false);
-      for (const secret of ["privado", "texto privado"]) assert.ok(!options.body.includes(secret));
+      assert.equal(JSON.parse(request.input)[0].region, "form");
+      assert.ok(!options.body.includes("privado"));
       const recommendations = [advice, { ...advice, findingId: "invented" }];
-      return { ok: true, json: async () => ({ steps: [
-        { type: "model_output", status: "done", content: [{ type: "text", text: JSON.stringify({ recommendations }) }] }
+      return { ok: true, json: async () => ({ status: "completed", output: [
+        { type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify({ recommendations }) }] }
       ] }) };
     }
   });
-  assert.deepEqual(response, { status: "generated", model: "gemini-3.8-flash", recommendations: [advice] });
+  assert.deepEqual(response, { status: "generated", model: defaultOpenAIModel, recommendations: [advice] });
   assert.equal((await recommend(scans, { key: "test", send: async () => ({ ok: true, json: async () => ({
-    steps: [{ type: "model_output", status: "incomplete" }]
+    status: "incomplete"
   }) }) })).status, "unavailable");
+});
+
+test("las recomendaciones de HTML solo reciben datos de reglas conocidas y tipos de elemento", () => {
+  const row = { id: "WCAG-01", elements: ["input", "input", "textarea"], fragment: "texto privado" };
+  const [finding] = htmlFindings({ findings: [row] });
+  assert.equal(finding.id, "WCAG-01");
+  assert.equal(finding.title, "Campo sin etiqueta accesible");
+  assert.deepEqual(finding.elements, ["input", "textarea"]);
+  assert.equal(finding.fragment, undefined);
+  assert.throws(() => htmlFindings({ findings: [row, row] }));
+  assert.throws(() => htmlFindings({ findings: [{ ...row, id: "WCAG-99" }] }));
+  assert.throws(() => htmlFindings({ findings: [{ ...row, elements: ["<input value='privado'>"] }] }));
 });
 
 test("Chromium y axe detectan barreras renderizadas y confirman el resultado en el ejemplo corregido", async () => {
@@ -102,9 +118,26 @@ test("Chromium y axe detectan barreras renderizadas y confirman el resultado en 
     assert.ok(failed.has("button-name"));
     assert.ok(failed.has("label"));
     assert.equal(before.findings.find(item => item.rule === "color-contrast").contrast.minimum, 4.5);
+    const unlabeled = before.findings.find(item => item.rule === "label");
+    assert.ok(unlabeled.target);
+    assert.match(unlabeled.fragment, /<input\b/);
+    assert.equal(unlabeled.location.region, "form");
     assert.equal(after.expanded, 1);
     assert.equal(after.counts.violations, 0);
     assert.equal(error.counts.violations, 0);
+    const local = await browser.newPage();
+    try {
+      await local.addScriptTag({ path: fileURLToPath(new URL("../../analysis.js", import.meta.url)) });
+      const finding = await local.evaluate(() => evaluateWCAG22(inspectSource(
+        '<main><form id="solicitud"><legend>Contacto</legend><input id="contacto" type="text"></form></main>'
+      )).allFindings.find(item => item.id === "WCAG-01"));
+      assert.equal(finding.locations[0].selector, "#contacto");
+      assert.equal(finding.locations[0].section, "Formulario 1 · Contacto");
+      assert.equal(finding.locations[0].snippet, '<input id="contacto" type="text">');
+      assert.equal(finding.codeBefore, undefined);
+    } finally {
+      await local.close();
+    }
   } finally {
     await browser.close();
   }
