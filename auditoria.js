@@ -181,10 +181,22 @@ function renderFinding(list, finding, recommendations) {
   entry.append(create("strong", finding.title));
   entry.append(create("p", [finding.criteria.length ? "WCAG " + finding.criteria.join(", ") : "Regla " + finding.rule,
     impactLabels[finding.impact]].filter(Boolean).join(" · "), "finding-meta"));
+  if (finding.location) {
+    const regions = { form: "Formulario", main: "Contenido principal", nav: "Navegación", aside: "Contenido complementario",
+      header: "Cabecera", footer: "Pie de página", section: "Sección", article: "Artículo", dialog: "Diálogo", head: "Cabecera del HTML" };
+    const { region, position, heading } = finding.location;
+    entry.append(create("p", "Ubicación. " + (regions[region] ?? "Sección") + " " + position + (heading ? " · " + heading : "")));
+  }
   if (finding.target) {
-    const evidence = create("p", "Elemento ");
+    const evidence = create("p", "Selector en la página ");
     evidence.append(create("code", finding.target));
     entry.append(evidence);
+  }
+  if (finding.fragment) {
+    const fragment = create("details", "", "code-box");
+    fragment.id = "source-" + finding.id;
+    fragment.append(create("summary", "Ver fragmento detectado"), create("pre", finding.fragment));
+    entry.append(fragment);
   }
   if (finding.contrast) entry.append(create("p", "Contraste medido " + finding.contrast.ratio + ":1." +
     (finding.contrast.minimum ? " Mínimo para este elemento " + finding.contrast.minimum + ":1." : "")));
@@ -236,7 +248,7 @@ function renderResults() {
   const results = el("url-results");
   results.replaceChildren();
   const messages = {
-    generated: "La IA generó recomendaciones para los hallazgos priorizados. Valida cada corrección en la página.",
+    generated: "OpenAI generó recomendaciones para los hallazgos priorizados. Valida cada corrección en la página.",
     "not-configured": "Las recomendaciones de IA están pendientes de configuración. El diagnóstico técnico está disponible.",
     unavailable: "El proveedor de IA no respondió. El diagnóstico técnico está disponible.",
     "no-findings": "La IA requiere hallazgos técnicos para sugerir correcciones."

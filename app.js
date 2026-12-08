@@ -3,6 +3,8 @@
 const $ = id => document.getElementById(id);
 const value = id => $(id).value.trim();
 const dataOrigin = () => new FormData($("scope-form")).get("origin");
+const htmlApiOrigin = ["localhost", "127.0.0.1"].includes(location.hostname)
+  ? "http://localhost:3030" : "https://a11ymentor-audit-api.onrender.com";
 const make = (tag, text, className) => {
   const element = document.createElement(tag);
   if (text) element.textContent = text;
@@ -343,7 +345,7 @@ function addDetail(list, title, text) {
   list.append(item);
 }
 
-function renderFindingsList(container, findings) {
+function renderFindingsList(container, findings, recommendations = new Map()) {
   if (!findings.length) {
     container.append(make("p", "Las reglas WCAG 2.2 para este filtro no generaron alertas. Recuerda completar la verificación manual en el navegador."));
     return;
@@ -369,31 +371,83 @@ function renderFindingsList(container, findings) {
     reason.append(make("strong", "Impacto: "), document.createTextNode(finding.reason));
 
     const fix = make("p");
-    fix.append(make("strong", "Mejora recomendada: "), document.createTextNode(finding.fix));
+    fix.append(make("strong", "Orientación de la regla: "), document.createTextNode(finding.fix));
 
     item.append(meta, title, tags, evidence, reason, fix);
 
-    if (finding.codeBefore && finding.codeAfter) {
-      const compare = make("div", "", "code-compare");
-      const boxBefore = make("div", "", "code-box");
-      boxBefore.append(make("span", "Antes (código actual)", "code-box-title"));
-      const preBefore = make("pre");
-      preBefore.textContent = finding.codeBefore;
-      boxBefore.append(preBefore);
-
-      const boxAfter = make("div", "", "code-box");
-      boxAfter.append(make("span", "Después (mejora WCAG 2.2)", "code-box-title"));
-      const preAfter = make("pre");
-      preAfter.textContent = finding.codeAfter;
-      boxAfter.append(preAfter);
-
-      compare.append(boxBefore, boxAfter);
-      item.append(compare);
+    for (const location of finding.locations) {
+      const block = make("div", "", "code-box");
+      const path = make("p", "Selector en el HTML ");
+      path.append(make("code", location.selector));
+      block.append(make("p", "Ubicación. " + location.section), path,
+        make("span", "Fragmento detectado", "code-box-title"), make("pre", location.snippet));
+      item.append(block);
+    }
+    if (!finding.locations.length) {
+      item.append(make("p", "Ubicación. Indicio general en el documento. Revisa el contenido indicado en la evidencia.", "hint"));
+    }
+    if (finding.codeAfter) {
+      const example = make("details", "", "code-box");
+      example.append(make("summary", "Ejemplo de corrección de la regla"), make("pre", finding.codeAfter));
+      item.append(example);
+    }
+    const advice = recommendations.get(finding.id);
+    if (advice) {
+      const detail = make("details", "", "code-box");
+      detail.open = true;
+      detail.append(make("summary", "Recomendación de IA"), make("p", advice.impact), make("p", advice.correction));
+      if (advice.example) detail.append(make("pre", advice.example));
+      detail.append(make("p", "Cómo verificarla. " + advice.verification));
+      item.append(detail);
     }
 
     list.append(item);
   }
   container.append(list);
+}
+
+function addHtmlAdvice(section, report) {
+  const actions = make("div");
+  actions.id = "html-ai-actions";
+  const button = make("button", "Generar recomendaciones con IA", "btn secondary");
+  button.type = "button";
+  button.classList.add("hide-print");
+  const state = make("p", "", "hint");
+  state.setAttribute("role", "status");
+  actions.append(button, state);
+  section.append(actions);
+  button.addEventListener("click", async () => {
+    const findings = report.evaluation.allFindings.slice(0, 8).map(finding => ({
+      id: finding.id, elements: finding.locations.map(location => location.element)
+    }));
+    button.disabled = true;
+    state.textContent = "Generando recomendaciones para los hallazgos priorizados…";
+    try {
+      const result = await fetch(htmlApiOrigin + "/api/recommendations/html", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ findings }), signal: AbortSignal.timeout(110000)
+      });
+      if (result.status === 429) {
+        state.textContent = "El servicio alcanzó su límite temporal. Inténtalo de nuevo en un minuto.";
+        return;
+      }
+      if (!result.ok) throw new Error("El servicio no está disponible.");
+      const ai = await result.json();
+      if (lastEvaluation !== report) return;
+      if (ai.status === "generated") {
+        report.recommendations = new Map(ai.recommendations.map(item => [item.findingId, item]));
+        state.textContent = "OpenAI generó recomendaciones para " + report.recommendations.size + " hallazgos. Valida las correcciones en el formulario.";
+        filterReportFindings();
+      } else {
+        state.textContent = ai.status === "not-configured" ? "La IA está pendiente de configuración en el servidor."
+          : "La IA no generó una respuesta. Puedes consultar el diagnóstico técnico.";
+      }
+    } catch {
+      state.textContent = "No se pudo consultar la IA. Puedes consultar el diagnóstico técnico.";
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 function generateReport() {
@@ -402,7 +456,7 @@ function generateReport() {
 
   const selectedDisabilities = selectedEvalDisabilities();
   const evaluation = evaluateWCAG22(source.audit, selectedDisabilities);
-  lastEvaluation = { evaluation, selectedDisabilities };
+  lastEvaluation = { evaluation, selectedDisabilities, recommendations: new Map() };
 
   // 1. Resumen ejecutivo e índice WCAG 2.2
   const summary = reportSection(report, "Resumen ejecutivo WCAG 2.2");
@@ -465,9 +519,10 @@ function generateReport() {
   for (const label of evaluation.manualChecks) reviewList.append(make("li", label));
   if (evaluation.manualChecks.length) manual.append(make("p", "Comprobaciones que requieren evidencia del navegador:"), reviewList);
 
-  // 4. Hallazgos IA WCAG 2.2
+  // 4. Hallazgos WCAG 2.2
   const automated = reportSection(report, "Hallazgos del análisis de HTML y mejoras sugeridas");
-  automated.append(make("p", "Análisis automático por reglas sobre una copia inerte del código HTML. Cada hallazgo indica las discapacidades afectadas y la corrección recomendada."));
+  automated.append(make("p", "Análisis por reglas sobre una copia del HTML. Cada hallazgo incluye su ubicación y una orientación técnica."));
+  if (evaluation.allFindings.length && location.protocol !== "file:") addHtmlAdvice(automated, lastEvaluation);
 
   const filterMode = $("report-disability-filter").value;
   let visibleFindings = evaluation.findings;
@@ -536,11 +591,13 @@ function filterReportFindings() {
   else if (mode !== "selected") {
     visible = lastEvaluation.evaluation.allFindings.filter(f => f.disabilities.includes(mode));
   }
-  renderFindingsList(container, visible);
+  renderFindingsList(container, visible, lastEvaluation.recommendations);
 }
 
 function downloadHtmlReport() {
-  const reportHtml = $("report").innerHTML;
+  const copy = $("report").cloneNode(true);
+  copy.querySelector("#html-ai-actions button")?.remove();
+  const reportHtml = copy.innerHTML;
   if (!reportHtml.trim()) return;
   const doc = `<!doctype html>
 <html lang="es">
@@ -578,7 +635,7 @@ ${reportHtml}
 
 async function copyImprovementsPlan() {
   if (!lastEvaluation) return;
-  const { evaluation, selectedDisabilities } = lastEvaluation;
+  const { evaluation, selectedDisabilities, recommendations } = lastEvaluation;
   const lines = [
     `A11yMentor IA - Plan de mejoras WCAG 2.2 (${evaluationId})`,
     `Formulario/Página: ${value("project")} (${value("version")})`,
@@ -591,7 +648,13 @@ async function copyImprovementsPlan() {
     evaluation.allFindings.forEach((f, idx) => {
       lines.push(`${idx + 1}. [${f.priority} | WCAG ${f.wcag}] ${f.title}`);
       lines.push(`   Evidencia: ${f.evidence}`);
+      for (const location of f.locations) lines.push(`   Ubicación: ${location.section}, ${location.selector}`);
       lines.push(`   Mejora: ${f.fix}`);
+      const advice = recommendations.get(f.id);
+      if (advice) {
+        lines.push(`   Recomendación de IA: ${advice.correction}`);
+        lines.push(`   Verificación sugerida: ${advice.verification}`);
+      }
     });
   } else {
     lines.push("No se detectaron alertas automáticas en el código HTML.");

@@ -23,9 +23,10 @@ Asignatura: Usabilidad y Accesibilidad · Ingeniería de Software (Sexto Nivel)
    - Carga de archivos `.html` / `.htm` locales (hasta 2 MB).
 4. **Selección de tipos de discapacidad**:
    - Selección individual o múltiple para el análisis IA (**Visual**, **Auditiva**, **Motriz**, y más: **Cognitiva**, **Habla / Voz**, **Vestibular / Fotosensible**).
-5. **Motor IA basado en reglas WCAG 2.2 y generación de informes con mejoras**:
+5. **Reglas WCAG 2.2 y recomendaciones de IA**:
    - Evalúa 22 reglas locales sobre una copia separada del documento HTML.
    - Presenta alertas, comprobaciones estructurales que superaron la regla y puntos de revisión manual. Incluye hallazgos con evidencia, recomendaciones, impresión/PDF, descarga en HTML y copia al portapapeles.
+   - El informe identifica la ubicación, el selector y el fragmento detectado. En la versión publicada, «Generar recomendaciones con IA» añade correcciones para los hallazgos priorizados.
 
 ## Uso local
 
@@ -36,17 +37,18 @@ Abre `index.html` directamente en Microsoft Edge o Google Chrome (no requiere se
 La página `auditoria.html` solicita a la API un análisis de hasta tres páginas públicas HTTPS del mismo dominio. Chromium renderiza la página y axe-core ejecuta sus reglas WCAG 2.2 A y AA. El informe incluye el perfil de pantalla, resultados técnicos y un campo para registrar evidencia manual. Se pueden comparar dos versiones o repetir la misma URL. La referencia se guarda en el navegador.
 
 - **Uso profesional:** registra tu perfil, elige «Auditar por URL», ingresa las URL públicas de un mismo dominio y selecciona «Analizar páginas». Abre «Opciones de evaluación» si necesitas cambiar el tamaño de pantalla o revisar las secciones desplegables nativas abiertas. Al terminar, puedes documentar la revisión manual, imprimir el informe o guardar una referencia para comparar las mismas páginas después de corregirlas.
-- **IA:** Gemini 3.8 Flash genera recomendaciones por hallazgo cuando se configura `GEMINI_API_KEY` en Render. La clave se queda en el servidor. Al proveedor se envían IDs internos, regla, criterio, tipo de elemento y mediciones numéricas. El diagnóstico técnico sigue disponible si falta la clave o falla el proveedor.
+- **IA:** OpenAI genera recomendaciones para hasta ocho hallazgos por informe cuando se configura `OPENAI_API_KEY` en Render. Al proveedor se envían IDs internos, reglas y datos técnicos como tipo de elemento, región y medición de contraste cuando corresponda. Los selectores, fragmentos y URL se conservan en el informe. El diagnóstico técnico sigue disponible si falta la clave o falla el proveedor.
 - **Alcance:** acepta páginas públicas HTTPS con IPv4 pública, hasta cuatro redirecciones del documento principal y recursos HTTPS como estilos, scripts, imágenes y fuentes de CDNs públicos. Aplica límites de tiempo, concurrencia, tamaño y cantidad de recursos. Los recursos excluidos se indican en el informe. Las páginas con inicio de sesión o bloqueos a la automatización pueden quedar fuera del alcance.
 - **Red:** el navegador, con sandbox y salida directa bloqueada, recibe los recursos a través del descargador. Para cada destino, el descargador resuelve las direcciones, rechaza redes privadas y reservadas y fija la conexión a una IP comprobada. Las redirecciones del documento se validan en cada salto.
 
 ### API en Render
 
-El Blueprint `render.yaml` define un Web Service Docker a partir de `audit-api/`. El sitio estático existente se publica por separado. El frontend apunta a `https://a11ymentor-audit-api.onrender.com`. Si Render asigna otra URL, actualiza el origen en `auditoria.js` y en la política CSP de `auditoria.html`.
+El Blueprint `render.yaml` define un Web Service Docker a partir de `audit-api/`. El sitio estático existente se publica por separado. El frontend apunta a `https://a11ymentor-audit-api.onrender.com`. Si Render asigna otra URL, actualiza el origen en `app.js` y `auditoria.js`, y en las políticas CSP de `index.html` y `auditoria.html`.
 
 | Variable | Uso |
 | --- | --- |
-| `GEMINI_API_KEY` | Secreto de Render para habilitar `gemini-3.8-flash`. |
+| `OPENAI_API_KEY` | Secreto de Render para habilitar las recomendaciones. |
+| `OPENAI_MODEL` | Modelo opcional con soporte de salidas estructuradas. Por defecto se usa `gpt-6-luna`. |
 | `AUDIT_ALLOWED_HOSTS` | Restricción opcional, separada por comas, para los documentos principales y sus redirecciones. Vacío admite dominios públicos HTTPS. |
 | `AUDIT_FRONTEND_ORIGINS` | Orígenes adicionales autorizados para usar la API, separados por comas. |
 
