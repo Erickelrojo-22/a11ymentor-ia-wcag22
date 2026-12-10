@@ -59,12 +59,30 @@ async function locateFindings(page, findings) {
       if (matches.length !== 1) return null;
       const element = matches[0];
       const region = element.closest("form, main, nav, aside, header, footer, section, article, dialog, head");
-      if (!region) return null;
-      const heading = region.getAttribute("aria-label") ||
-        region.querySelector("legend, h1, h2, h3, h4, h5, h6")?.textContent.trim() || "";
-      const tag = region.localName;
-      const index = [...document.querySelectorAll(tag)].indexOf(region);
-      return { region: tag, position: index + 1, heading: heading.replace(/\s+/g, " ").slice(0, 90) };
+      const compact = text => text.replace(/\s+/g, " ").trim().slice(0, 90);
+      const heading = region?.getAttribute("aria-label") ||
+        region?.querySelector("legend, h1, h2, h3, h4, h5, h6")?.textContent || "";
+      const tag = region?.localName;
+      const path = [];
+      let anchor;
+      for (let node = element; node; node = node.parentElement) {
+        if (node.id && document.querySelectorAll("#" + CSS.escape(node.id)).length === 1) {
+          path.unshift("#" + CSS.escape(node.id));
+          if (/^[\w:.-]{1,120}$/.test(node.id)) anchor = { id: node.id, exact: node === element };
+          break;
+        }
+        const siblings = node.parentElement?.children;
+        const index = siblings ? [...siblings].indexOf(node) + 1 : 0;
+        path.unshift(CSS.escape(node.localName) + (index ? `:nth-child(${index})` : ""));
+      }
+      const verifiedPath = path.join(" > ");
+      const label = element.getAttribute("aria-label") || element.labels?.[0]?.textContent ||
+        (element.matches("button, a, h1, h2, h3, h4, h5, h6") ? element.textContent : "") || "";
+      return {
+        region: tag, position: tag ? [...document.querySelectorAll(tag)].indexOf(region) + 1 : null,
+        heading: compact(heading), label: compact(label), anchor,
+        selector: verifiedPath.length <= 450 && document.querySelector(verifiedPath) === element ? verifiedPath : selector
+      };
     } catch {
       return null;
     }
