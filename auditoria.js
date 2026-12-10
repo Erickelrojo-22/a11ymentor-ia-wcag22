@@ -20,6 +20,22 @@ const sessionKey = "a11ymentor.url-audit-session.v1";
 const apiOrigin = ["localhost", "127.0.0.1"].includes(location.hostname)
   ? "http://localhost:3030" : "https://a11ymentor-audit-api.onrender.com";
 const impactLabels = { critical: "Crítico", serious: "Alto", moderate: "Medio", minor: "Leve" };
+const regionLabels = {
+  form: "Formulario", main: "Contenido principal", nav: "Navegación", navigation: "Navegación",
+  aside: "Contenido complementario", header: "Cabecera", footer: "Pie de página", section: "Sección", article: "Artículo",
+  dialog: "Diálogo", details: "Sección desplegable", fieldset: "Grupo de campos", region: "Región"
+};
+const elementLabels = {
+  a: "Enlace", button: "Botón", img: "Imagen", input: "Campo", select: "Lista desplegable",
+  textarea: "Área de texto", label: "Etiqueta de un campo", summary: "Control de sección desplegable",
+  h1: "Encabezado de nivel 1", h2: "Encabezado de nivel 2", h3: "Encabezado de nivel 3",
+  h4: "Encabezado de nivel 4", h5: "Encabezado de nivel 5", h6: "Encabezado de nivel 6"
+};
+const inputLabels = {
+  email: "Campo de correo", tel: "Campo de teléfono", text: "Campo de texto", password: "Campo de contraseña",
+  checkbox: "Casilla", radio: "Botón de opción", search: "Campo de búsqueda", file: "Campo para adjuntar archivos",
+  number: "Campo numérico", submit: "Botón de envío"
+};
 
 let latest;
 let baseline = readBaseline();
@@ -55,6 +71,10 @@ function restorePanels(ids) {
   for (const panel of document.querySelectorAll("main details[id]")) panel.open = open.has(panel.id);
 }
 
+function withoutPreviews(scans) {
+  return scans.map(({ previews, ...scan }) => scan);
+}
+
 function saveAuditSession() {
   if (!mentorAccess.currentProfile()) return;
   const position = {
@@ -62,13 +82,20 @@ function saveAuditSession() {
     ruleId: departingRule?.id,
     ruleTop: departingRule?.getBoundingClientRect().top
   };
+  const snapshot = {
+    report: latest, duration: lastDuration, urls: urls.value,
+    screen: screen.value, pageState: pageState.value, filter: filter.value, panels: openPanels(), position
+  };
   try {
-    sessionStorage.setItem(sessionKey, JSON.stringify({
-      report: latest, duration: lastDuration, urls: urls.value,
-      screen: screen.value, pageState: pageState.value, filter: filter.value, panels: openPanels(), position
-    }));
+    sessionStorage.setItem(sessionKey, JSON.stringify(snapshot));
   } catch {
-    // The active report remains usable if browser storage is unavailable.
+    if (!latest?.scans.some(scan => scan.previews?.length)) return;
+    try {
+      snapshot.report = { ...latest, scans: withoutPreviews(latest.scans) };
+      sessionStorage.setItem(sessionKey, JSON.stringify(snapshot));
+    } catch {
+      // The active report remains usable if browser storage is unavailable.
+    }
   }
 }
 
@@ -176,25 +203,80 @@ function renderComparison() {
   }
 }
 
-function renderFinding(list, finding, recommendations, pageUrl) {
+function findingLocation(finding) {
+  const location = finding.location;
+  if (location?.scope === "page") return "Toda la página";
+  if (location?.scope === "document" || location?.region === "head") return "Cabecera del documento HTML";
+  if (finding.element === "html" || finding.element === "body") return "Toda la página";
+  if (!location) return "Elemento identificado por su selector o fragmento";
+
+  const regions = location.containers || (location.region ? [location] : []);
+  const steps = regions.map(({ region, position, heading }) => {
+    const name = regionLabels[region] || "Región";
+    return heading ? name + " «" + heading + "»" : [name, position].filter(Boolean).join(" ");
+  });
+  let element = inputLabels[location.type] || elementLabels[finding.element] ||
+    (regionLabels[finding.element] || "Elemento") + " <" + finding.element + ">";
+  if (location.ordinal) element += " " + location.ordinal;
+  if (location.label && location.label !== location.heading) element += " «" + location.label + "»";
+  return [...steps, element].join(" → ");
+}
+
+function findingPreview(finding, scan, description) {
+  const box = finding.location?.preview;
+  const preview = scan.previews?.[box?.index];
+  if (!preview || typeof preview.image !== "string" || !preview.image || !/^[A-Za-z0-9+/]+=*$/.test(preview.image) ||
+      ![box.left, box.top, box.width, box.height].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return null;
+
+  const details = create("details", "", "finding-preview");
+  details.id = "preview-" + finding.id;
+  const figure = create("figure");
+  const frame = create("div", "", "preview-frame");
+  const image = create("img");
+  image.alt = "Captura de la página auditada. Ubicación marcada. " + description;
+  image.width = preview.width;
+  image.height = preview.height;
+  image.loading = "lazy";
+  const marker = create("span", "", "preview-marker");
+  marker.setAttribute("aria-hidden", "true");
+  for (const dimension of ["left", "top", "width", "height"]) marker.style[dimension] = (box[dimension] * 100) + "%";
+  frame.append(image, marker);
+  const screenName = scan.profile === "mobile" ? "Móvil" : "Escritorio";
+  const screenSize = scan.viewport ? " · " + scan.viewport.width + " × " + scan.viewport.height + " px" : "";
+  const state = scan.state === "details" ? " · Secciones desplegadas durante la auditoría" : "";
+  const partial = box.partial ? ". Se muestra solo la parte visible en el recorte" : "";
+  figure.append(frame, create("figcaption", screenName + screenSize + state + partial));
+  details.append(create("summary", "Ver hallazgo en pantalla"), figure);
+  details.addEventListener("toggle", () => {
+    if (details.open && !image.hasAttribute("src")) image.src = "data:image/jpeg;base64," + preview.image;
+  });
+  return details;
+}
+
+function renderFinding(list, finding, recommendations, scan) {
   const entry = create("li");
-  entry.append(create("strong", finding.title));
-  entry.append(create("p", [finding.criteria.length ? "WCAG " + finding.criteria.join(", ") : "Regla " + finding.rule,
-    impactLabels[finding.impact]].filter(Boolean).join(" · "), "finding-meta"));
-  if (finding.location) {
-    const regions = { form: "Formulario", main: "Contenido principal", nav: "Navegación", aside: "Contenido complementario",
-      header: "Cabecera", footer: "Pie de página", section: "Sección", article: "Artículo", dialog: "Diálogo", head: "Cabecera del HTML" };
-    const { region, position, heading, label } = finding.location;
-    if (region) entry.append(create("p", "Ubicación. " + (regions[region] ?? "Sección") + " " + position + (heading ? " · " + heading : "")));
-    if (label && label !== heading) entry.append(create("p", "Nombre del elemento. " + label));
+  const header = create("header", "", "finding-header");
+  const description = findingLocation(finding);
+  const location = create("p", "", "finding-location");
+  location.append(create("strong", "Ubicación "), document.createTextNode(description));
+  header.append(create("h5", finding.title), location,
+    create("p", [finding.criteria.length ? "WCAG " + finding.criteria.join(", ") : "Regla " + finding.rule,
+      impactLabels[finding.impact]].filter(Boolean).join(" · "), "finding-meta"));
+  entry.append(header);
+
+  const preview = findingPreview(finding, scan, description);
+  if (preview) entry.append(preview);
+  else if (finding.location?.visible === false && finding.location.scope === "element") {
+    entry.append(create("p", "El elemento no era visible en el estado auditado.", "hint"));
   }
+
+  const actions = create("div", "", "actions finding-action");
   const selector = finding.location?.selector || finding.target;
   if (selector) {
     const evidence = create("p", "Selector en la página ");
     const code = create("code", selector, "finding-selector");
     evidence.append(code);
     entry.append(evidence);
-    const actions = create("div", "", "actions finding-action");
     if (!selector.includes(" → ")) {
       const copy = create("button", "Copiar selector", "secondary");
       copy.type = "button";
@@ -213,18 +295,20 @@ function renderFinding(list, finding, recommendations, pageUrl) {
       });
       actions.append(copy);
     }
-    const url = new URL(pageUrl);
-    const anchor = finding.location?.anchor;
-    const targetHash = anchor ? "#" + encodeURIComponent(anchor.id) : null;
-    const useAnchor = targetHash && (!url.hash || url.hash === targetHash);
-    if (useAnchor) url.hash = targetHash;
-    const open = create("a", useAnchor ? (anchor.exact ? "Abrir en el elemento" : "Abrir en la zona del elemento") : "Abrir página auditada");
+  }
+  const url = new URL(scan.finalUrl || scan.url);
+  const anchor = finding.location?.anchor;
+  const targetHash = anchor ? "#" + encodeURIComponent(anchor.id) : null;
+  const useAnchor = targetHash && (!url.hash || url.hash === targetHash);
+  if (useAnchor) {
+    url.hash = targetHash;
+    const open = create("a", anchor.exact ? "Ir al elemento" : "Ir a la zona del elemento");
     open.href = url.href;
     open.target = "_blank";
     open.rel = "noopener noreferrer";
-    actions.append(open);
-    entry.append(actions);
+    actions.prepend(open);
   }
+  if (actions.childElementCount) entry.append(actions);
   if (finding.fragment) {
     const fragment = create("details", "", "code-box");
     fragment.id = "source-" + finding.id;
@@ -290,13 +374,20 @@ function renderResults() {
   const recommendations = new Map(latest.ai.recommendations.map(advice => [advice.findingId, advice]));
   for (const [index, scan] of latest.scans.entries()) {
     const section = create("section", "", "url-page-result");
-    section.append(create("h3", scan.url));
+    section.append(create("h3", scan.title || scan.url));
     results.append(section);
     if (scan.error) {
       section.append(create("p", scan.error));
       continue;
     }
-    if (scan.finalUrl && scan.finalUrl !== scan.url) section.append(create("p", "URL evaluada tras la redirección: " + scan.finalUrl, "hint"));
+    const pageLink = create("a", "Abrir página original");
+    pageLink.href = scan.finalUrl || scan.url;
+    pageLink.target = "_blank";
+    pageLink.rel = "noopener noreferrer";
+    const address = create("p", "", "hint");
+    address.append(pageLink, document.createTextNode(" · " + (scan.finalUrl || scan.url)));
+    section.append(address);
+    if (scan.finalUrl && scan.finalUrl !== scan.url) section.append(create("p", "URL solicitada: " + scan.url, "hint"));
     section.append(create("p", scan.viewport.width + " × " + scan.viewport.height + " · " + dateLabel(scan.checkedAt) +
       " · " + scan.engine.name + " " + scan.engine.version, "hint"));
     if (scan.state === "details") section.append(create("p", "Secciones desplegables abiertas para la evaluación: " + scan.expanded + "."));
@@ -319,7 +410,7 @@ function renderResults() {
         continue;
       }
       const list = create("ul", "", "findings");
-      for (const finding of matches) renderFinding(list, finding, recommendations, scan.finalUrl || scan.url);
+      for (const finding of matches) renderFinding(list, finding, recommendations, scan);
       section.append(list);
     }
     section.append(manualReview(scan, index));
@@ -333,7 +424,7 @@ filter.addEventListener("change", () => {
   restorePanels(panels);
 });
 el("save-baseline").addEventListener("click", () => {
-  const reference = latest.scans.filter(scan => !scan.error);
+  const reference = withoutPreviews(latest.scans.filter(scan => !scan.error));
   try {
     localStorage.setItem(storageKey, JSON.stringify(reference));
     baseline = reference;

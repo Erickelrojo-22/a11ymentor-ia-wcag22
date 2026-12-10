@@ -412,6 +412,24 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 .findings li p { margin-top: .35rem; }
 .finding-selector { overflow-wrap: anywhere; }
 .finding-action { margin-block: .4rem; }
+.finding-header h5 { font-size: 1rem; line-height: 1.35; margin: 0; }
+.finding-location { color: var(--text); }
+.finding-preview { margin-block: .55rem; }
+.finding-preview figure { margin: .65rem 0; }
+.preview-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  outline: 1px solid var(--line);
+}
+.preview-frame img { display: block; max-width: 100%; height: auto; }
+.preview-marker {
+  position: absolute;
+  outline: 3px solid #162e70;
+  box-shadow: 0 0 0 5px #ffdc63;
+  pointer-events: none;
+}
+.finding-preview figcaption { margin-block-start: .4rem; font-size: .88rem; }
 @media print { .finding-action { display: none; } }
 .finding-meta { color: var(--muted); font-weight: 650; font-size: .88rem; }
 .finding-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
