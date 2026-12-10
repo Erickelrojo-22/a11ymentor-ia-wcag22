@@ -88,8 +88,6 @@ const mentorAccess = (() => {
     }
 
     $("reading-guide").hidden = !prefState.toggles.has("guide");
-    const activeCount = prefState.toggles.size + (prefState.scale !== "100" ? 1 : 0);
-    $("active-pref-count").textContent = String(activeCount);
   }
 
   function saveSettings() {
@@ -231,10 +229,8 @@ const mentorAccess = (() => {
   document.body.insertAdjacentHTML("beforeend", `
     <div id="reading-guide" class="reading-guide" aria-hidden="true" hidden></div>
     <div class="floating-a11y">
-      <button id="access-open" type="button" class="floating-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="access-dialog">
+      <button id="access-open" type="button" class="floating-trigger" aria-label="Abrir menú de accesibilidad" aria-haspopup="dialog" aria-expanded="false" aria-controls="access-dialog">
         <span class="floating-icon" aria-hidden="true">♿</span>
-        <span>Menú flotante</span>
-        <span id="active-pref-count" class="floating-badge" aria-hidden="true">0</span>
       </button>
     </div>
 

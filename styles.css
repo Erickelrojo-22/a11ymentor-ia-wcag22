@@ -280,29 +280,20 @@ fieldset .field { margin-top: .6rem; }
   z-index: 30;
 }
 .floating-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: .5rem;
+  display: inline-grid;
+  place-items: center;
+  inline-size: max(44px, 3rem);
+  block-size: max(44px, 3rem);
   background: var(--accent);
   color: #fff;
   border: 2px solid var(--surface);
   border-radius: 999px;
-  padding: .6rem 1.05rem;
+  padding: 0;
+  font-size: 1.35rem;
+  line-height: 1;
   box-shadow: 0 6px 20px rgb(0 0 0 / .22);
 }
 .floating-trigger:hover { background: var(--accent-hover); }
-.floating-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.45rem;
-  height: 1.45rem;
-  padding-inline: .3rem;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--accent);
-  font-size: .8rem;
-  font-weight: 700;
-}
 
 dialog {
   background: var(--surface);
@@ -553,7 +544,6 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 .dark-mode .primary, .dark-mode .floating-trigger, .dark-mode [aria-current=step] .step-number {
   color: #081813;
 }
-.dark-mode .floating-badge { background: #081813; color: #5cd6b0; }
 .dark-mode .high-contrast { color-scheme: light; }
 
 .reduced-motion *, .reduced-motion *::before, .reduced-motion *::after {
