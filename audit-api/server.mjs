@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { publicHttpsUrl } from "./network.mjs";
 import { openBrowser, scanPage } from "./scan.mjs";
-import { htmlFindings, recommend } from "./recommend.mjs";
+import { auditFinding, htmlFindings, recommend, recommendFindings } from "./recommend.mjs";
 
 const demoHost = "a11ymentor-ia-wcag22.onrender.com";
 const configuredHosts = (process.env.AUDIT_ALLOWED_HOSTS || "").split(",")
@@ -94,7 +94,8 @@ const server = createServer(async (request, response) => {
     return;
   }
   const isHtmlAdvice = request.url === "/api/recommendations/html";
-  if (request.url !== "/api/audits" && !isHtmlAdvice) {
+  const isUrlAdvice = request.url === "/api/recommendations/url";
+  if (request.url !== "/api/audits" && !isHtmlAdvice && !isUrlAdvice) {
     send(response, 404, { error: "Ruta no encontrada." });
     return;
   }
@@ -115,7 +116,9 @@ const server = createServer(async (request, response) => {
   let input;
   try {
     const json = await readJson(request);
-    input = isHtmlAdvice ? htmlFindings(json) : auditInput(json);
+    if (isHtmlAdvice) input = htmlFindings(json);
+    else if (isUrlAdvice) input = auditFinding(json);
+    else input = auditInput(json);
   } catch (error) {
     send(response, 400, { error: error.message });
     return;
@@ -136,6 +139,10 @@ const server = createServer(async (request, response) => {
   try {
     if (isHtmlAdvice) {
       send(response, 200, await recommend([{ findings: input }], aiOptions));
+      return;
+    }
+    if (isUrlAdvice) {
+      send(response, 200, await recommendFindings([input], aiOptions));
       return;
     }
     const browser = await browserInstance();

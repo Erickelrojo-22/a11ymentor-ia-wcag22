@@ -1,25 +1,19 @@
-const resultSchema = {
+const recommendationSchema = fields => ({
   type: "object",
   properties: {
     recommendations: {
       type: "array",
       items: {
         type: "object",
-        properties: {
-          findingId: { type: "string" },
-          impact: { type: "string" },
-          correction: { type: "string" },
-          example: { type: "string" },
-          verification: { type: "string" }
-        },
-        required: ["findingId", "impact", "correction", "example", "verification"],
+        properties: Object.fromEntries(["findingId", ...fields].map(field => [field, { type: "string" }])),
+        required: ["findingId", ...fields],
         additionalProperties: false
       }
     }
   },
   required: ["recommendations"],
   additionalProperties: false
-};
+});
 
 const recommendationFields = ["impact", "correction", "example", "verification"];
 const impactPriority = { critical: 0, serious: 1, moderate: 2, minor: 3 };
@@ -57,21 +51,47 @@ export function htmlFindings(input) {
   });
 }
 
-export async function recommend(scans, { key, model = defaultOpenAIModel, send = fetch }) {
+export function auditFinding(input) {
+  const { id, rule, status, criteria, element, region, contrast } = input || {};
+  if (typeof id !== "string" || !/^p[1-3]-h[1-9]\d{0,2}$/.test(id) ||
+      typeof rule !== "string" || !/^[a-z][a-z\d-]{0,63}$/.test(rule) ||
+      !["violation", "review"].includes(status) || !Array.isArray(criteria) || criteria.length > 6 ||
+      criteria.some(code => typeof code !== "string" || !/^[1-4]\.\d\.\d{1,2}$/.test(code)) ||
+      typeof element !== "string" || !/^[a-z][a-z\d-]{0,30}$/.test(element) ||
+      (region != null && (typeof region !== "string" || !/^[a-z][a-z\d-]{0,30}$/.test(region)))) {
+    throw new Error("El resumen del hallazgo por URL no es válido.");
+  }
+  const measurement = number => Number.isFinite(number) && number >= 1 && number <= 21;
+  if (contrast != null && (!measurement(contrast.ratio) || (contrast.minimum != null && !measurement(contrast.minimum)))) {
+    throw new Error("La medición de contraste del hallazgo no es válida.");
+  }
+  return {
+    id, rule, status, criteria: [...new Set(criteria)], element, location: { region },
+    contrast: contrast == null ? null : { ratio: contrast.ratio, minimum: contrast.minimum ?? null }
+  };
+}
+
+export function recommend(scans, options) {
   const selected = scans.flatMap(scan => scan.findings)
     .filter(finding => finding.status === "violation")
     .sort((left, right) => (impactPriority[left.impact] ?? 4) - (impactPriority[right.impact] ?? 4))
     .slice(0, 8);
+  return recommendFindings(selected, options);
+}
 
+export async function recommendFindings(selected, { key, model = defaultOpenAIModel, send = fetch }) {
   if (!selected.length) return { status: "no-findings", recommendations: [] };
   if (!key) return { status: "not-configured", recommendations: [] };
 
-  // HTML fragments, selectors and page text remain in the report.
+  const explainProblem = selected.some(finding => Array.isArray(finding.criteria));
+  const fields = explainProblem ? ["problem", ...recommendationFields] : recommendationFields;
+  // Captures, HTML fragments, selectors and page text remain in the report.
   const evidence = selected.map(finding => ({
-    id: finding.id, rule: finding.rule, title: finding.title, criteria: finding.criteria,
+    id: finding.id, rule: finding.rule, status: finding.status, title: finding.title, criteria: finding.criteria,
     elements: finding.elements ?? [finding.element], region: finding.location?.region, contrast: finding.contrast
   }));
-  const guidance = "Eres especialista en accesibilidad web. Responde en español. Para cada ID recibido, explica en términos concretos el impacto para la persona usuaria, propone un cambio aplicable al tipo de elemento indicado y da pasos breves para comprobarlo. Distingue los posibles indicios de los fallos medidos. Cuando sirva, incluye un ejemplo breve de HTML o CSS que corresponda al tipo de elemento, identificado como ejemplo. Usa solo los datos recibidos, no inventes selectores, atributos, fragmentos originales, mediciones ni conformidad WCAG.";
+  const guidance = "Eres especialista en accesibilidad web. Responde en español, con lenguaje claro. Para cada ID recibido, explica en términos concretos el impacto para la persona usuaria, propone un cambio aplicable al tipo de elemento indicado y da pasos breves para comprobarlo. Distingue los posibles indicios de los fallos medidos. Cuando sirva, incluye un ejemplo breve de HTML o CSS identificado como ejemplo. Usa solo los datos recibidos. No inventes selectores, atributos, fragmentos originales, mediciones ni conformidad WCAG." +
+    (explainProblem ? " En problem, escribe una o dos frases sobre qué detectó la regla en este tipo de elemento y qué pide el criterio WCAG proporcionado. Usa solo los criterios recibidos, conserva sus números y evita repetir el impacto. Para status review explica qué queda por verificar y formula impacto y corrección como condicionales. Si llegan medidas de contraste, indica el valor medido y el mínimo recibido. No afirmes que viste la captura." : "");
   try {
     const response = await send("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -81,8 +101,8 @@ export async function recommend(scans, { key, model = defaultOpenAIModel, send =
         model, store: false, instructions: guidance,
         input: JSON.stringify(evidence),
         reasoning: { effort: "low" },
-        max_output_tokens: 3200,
-        text: { format: { type: "json_schema", name: "accessibility_recommendations", strict: true, schema: resultSchema } }
+        max_output_tokens: explainProblem ? 1000 + 500 * selected.length : 3200,
+        text: { format: { type: "json_schema", name: "accessibility_recommendations", strict: true, schema: recommendationSchema(fields) } }
       })
     });
     if (!response.ok) {
@@ -97,9 +117,9 @@ export async function recommend(scans, { key, model = defaultOpenAIModel, send =
     const parsed = JSON.parse(text);
     const expected = new Set(selected.map(finding => finding.id));
     const recommendations = parsed.recommendations.filter(entry => {
-      if (!entry || !expected.has(entry.findingId) || !recommendationFields.every(field =>
+      if (!entry || !expected.has(entry.findingId) || !fields.every(field =>
         typeof entry[field] === "string" && entry[field].length <= 1200) ||
-        !entry.impact.trim() || !entry.correction.trim() || !entry.verification.trim()) return false;
+        !fields.every(field => field === "example" || entry[field].trim())) return false;
       expected.delete(entry.findingId);
       return true;
     });
