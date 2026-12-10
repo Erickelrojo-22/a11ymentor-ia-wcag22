@@ -62,12 +62,15 @@ export function auditFinding(input) {
     throw new Error("El resumen del hallazgo por URL no es válido.");
   }
   const measurement = number => Number.isFinite(number) && number >= 1 && number <= 21;
-  if (contrast != null && (!measurement(contrast.ratio) || (contrast.minimum != null && !measurement(contrast.minimum)))) {
+  const ratio = contrast?.ratio === 0 ? null : contrast?.ratio;
+  const minimum = contrast?.minimum;
+  if ((contrast != null && (typeof contrast !== "object" || Array.isArray(contrast))) ||
+      (ratio != null && !measurement(ratio)) || (minimum != null && !measurement(minimum))) {
     throw new Error("La medición de contraste del hallazgo no es válida.");
   }
   return {
     id, rule, status, criteria: [...new Set(criteria)], element, location: { region },
-    contrast: contrast == null ? null : { ratio: contrast.ratio, minimum: contrast.minimum ?? null }
+    contrast: ratio == null && minimum == null ? null : { ratio: ratio ?? null, minimum: minimum ?? null }
   };
 }
 
@@ -88,10 +91,11 @@ export async function recommendFindings(selected, { key, model = defaultOpenAIMo
   // Captures, HTML fragments, selectors and page text remain in the report.
   const evidence = selected.map(finding => ({
     id: finding.id, rule: finding.rule, status: finding.status, title: finding.title, criteria: finding.criteria,
-    elements: finding.elements ?? [finding.element], region: finding.location?.region, contrast: finding.contrast
+    elements: finding.elements ?? [finding.element], region: finding.location?.region,
+    contrast: finding.contrast?.ratio === 0 ? { ...finding.contrast, ratio: null } : finding.contrast
   }));
   const guidance = "Eres especialista en accesibilidad web. Responde en español, con lenguaje claro. Para cada ID recibido, explica en términos concretos el impacto para la persona usuaria, propone un cambio aplicable al tipo de elemento indicado y da pasos breves para comprobarlo. Distingue los posibles indicios de los fallos medidos. Cuando sirva, incluye un ejemplo breve de HTML o CSS identificado como ejemplo. Usa solo los datos recibidos. No inventes selectores, atributos, fragmentos originales, mediciones ni conformidad WCAG." +
-    (explainProblem ? " En problem, escribe una o dos frases sobre qué detectó la regla en este tipo de elemento y qué pide el criterio WCAG proporcionado. Usa solo los criterios recibidos, conserva sus números y evita repetir el impacto. Para status review explica qué queda por verificar y formula impacto y corrección como condicionales. Si llegan medidas de contraste, indica el valor medido y el mínimo recibido. No afirmes que viste la captura." : "");
+    (explainProblem ? " En problem, escribe una o dos frases sobre qué detectó la regla en este tipo de elemento y qué pide el criterio WCAG proporcionado. Usa solo los criterios recibidos, conserva sus números y evita repetir el impacto. Para status review explica qué queda por verificar y formula impacto y corrección como condicionales. Si contrast trae un valor medido o un mínimo, menciona los valores numéricos disponibles. Un valor null indica que ese dato es desconocido. No afirmes que viste la captura." : "");
   try {
     const response = await send("https://api.openai.com/v1/responses", {
       method: "POST",
