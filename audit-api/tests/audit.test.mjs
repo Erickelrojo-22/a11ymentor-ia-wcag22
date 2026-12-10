@@ -100,6 +100,15 @@ test("Chromium y axe detectan barreras renderizadas y confirman el resultado en 
   const transport = async url => {
     seen.add(url.href);
     if (url.pathname === "/entrada") return { redirect: "/formulario-inicial.html" };
+    if (url.pathname === "/sin-ancla") {
+      return {
+        status: 200, contentType: "text/html",
+        body: Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><title>Solicitud de información</title></head>
+          <body><main><h1>Atención al usuario</h1><div style="height:1600px"></div>
+          <details><summary>Contacto</summary><form><input type="tel"><input type="tel"></form></details>
+          </main></body></html>`)
+      };
+    }
     const css = url.pathname.endsWith(".css");
     const file = await readFile(new URL(url.pathname.split("/").at(-1), fixtures));
     return {
@@ -126,9 +135,28 @@ test("Chromium y axe detectan barreras renderizadas y confirman el resultado en 
     assert.equal(unlabeled.location.region, "form");
     assert.equal(unlabeled.location.selector, "#correo");
     assert.deepEqual(unlabeled.location.anchor, { id: "correo", exact: true });
+    assert.ok(before.previews[unlabeled.location.preview.index]);
     assert.equal(after.expanded, 1);
     assert.equal(after.counts.violations, 0);
     assert.equal(error.counts.violations, 0);
+
+    const mobile = await scanPage(browser, "https://demo.example/sin-ancla", "mobile", { transport, state: "details" });
+    assert.equal(mobile.title, "Solicitud de información");
+    assert.equal(mobile.expanded, 1);
+    const fields = mobile.findings.filter(item => item.rule === "label");
+    assert.deepEqual(fields.map(item => item.location.ordinal), [1, 2]);
+    assert.deepEqual(fields[1].location.containers.map(item => item.region), ["main", "details", "form"]);
+    assert.equal(fields[1].location.containers[1].heading, "Contacto");
+    assert.equal(fields[1].location.anchor, undefined);
+    const box = fields[1].location.preview;
+    assert.equal(box.index, fields[0].location.preview.index);
+    assert.ok(box.top > fields[0].location.preview.top || box.left > fields[0].location.preview.left);
+    assert.ok(box.width > 0 && box.left + box.width <= 1);
+    assert.equal(mobile.previews[box.index].width, 390);
+    assert.equal(Buffer.from(mobile.previews[box.index].image, "base64").readUInt16BE(0), 0xffd8);
+    const language = mobile.findings.find(item => item.rule === "html-has-lang");
+    assert.equal(language.location.scope, "page");
+    assert.equal(language.location.preview, undefined);
     const local = await browser.newPage();
     try {
       await local.addScriptTag({ path: fileURLToPath(new URL("../../analysis.js", import.meta.url)) });
