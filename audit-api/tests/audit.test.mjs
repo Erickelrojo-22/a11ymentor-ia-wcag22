@@ -104,7 +104,9 @@ test("Chromium y axe detectan barreras renderizadas y confirman el resultado en 
     const file = await readFile(new URL(url.pathname.split("/").at(-1), fixtures));
     return {
       status: 200, contentType: css ? "text/css" : "text/html",
-      body: css ? file : Buffer.from(file.toString().replace('href="formularios.css"', 'href="https://cdn.example/formularios.css"'))
+      body: css ? file : Buffer.from(file.toString()
+        .replace("style-src 'self'", "style-src 'self' https://cdn.example")
+        .replace('href="formularios.css"', 'href="https://cdn.example/formularios.css"'))
     };
   };
   try {
@@ -122,19 +124,30 @@ test("Chromium y axe detectan barreras renderizadas y confirman el resultado en 
     assert.ok(unlabeled.target);
     assert.match(unlabeled.fragment, /<input\b/);
     assert.equal(unlabeled.location.region, "form");
+    assert.equal(unlabeled.location.selector, "#correo");
+    assert.deepEqual(unlabeled.location.anchor, { id: "correo", exact: true });
     assert.equal(after.expanded, 1);
     assert.equal(after.counts.violations, 0);
     assert.equal(error.counts.violations, 0);
     const local = await browser.newPage();
     try {
       await local.addScriptTag({ path: fileURLToPath(new URL("../../analysis.js", import.meta.url)) });
-      const finding = await local.evaluate(() => evaluateWCAG22(inspectSource(
-        '<main><form id="solicitud"><legend>Contacto</legend><input id="contacto" type="text"></form></main>'
-      )).allFindings.find(item => item.id === "WCAG-01"));
-      assert.equal(finding.locations[0].selector, "#contacto");
-      assert.equal(finding.locations[0].section, "Formulario 1 · Contacto");
-      assert.equal(finding.locations[0].snippet, '<input id="contacto" type="text">');
-      assert.equal(finding.codeBefore, undefined);
+      const snippet = "<input id='contacto' data-note='a > b' type='text'>";
+      const source = [
+        "", '<script>const ignored = "<input>";</script>',
+        '<!-- <input id="ignorado"> -->', '<main><form id="solicitud"><legend>Contacto</legend>',
+        "  " + snippet, "</form></main>"
+      ].join("\n");
+      const finding = await local.evaluate(html => evaluateWCAG22(inspectSource(html))
+        .allFindings.find(item => item.id === "WCAG-01"), source);
+      assert.equal(finding.locations.length, 1);
+      const location = finding.locations[0];
+      assert.equal(location.selector, "#contacto");
+      assert.equal(location.section, "Formulario 1 · Contacto");
+      assert.equal(location.snippet, snippet);
+      assert.equal(location.position.line, 5);
+      assert.equal(location.position.column, 3);
+      assert.equal(source.slice(location.position.start, location.position.end), snippet);
     } finally {
       await local.close();
     }
