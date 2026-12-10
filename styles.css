@@ -414,6 +414,8 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 .finding-action { margin-block: .4rem; }
 .finding-header h5 { font-size: 1rem; line-height: 1.35; margin: 0; }
 .finding-location { color: var(--text); }
+.finding-explanation { margin-block: .65rem; }
+.finding-explanation h6 { font: inherit; font-weight: 700; margin: 0; }
 .finding-preview { margin-block: .55rem; }
 .finding-preview figure { margin: .65rem 0; }
 .preview-frame {

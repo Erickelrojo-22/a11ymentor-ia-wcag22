@@ -36,6 +36,33 @@ const inputLabels = {
   checkbox: "Casilla", radio: "Botón de opción", search: "Campo de búsqueda", file: "Campo para adjuntar archivos",
   number: "Campo numérico", submit: "Botón de envío"
 };
+const wcagCriteria = {
+  "1.1.1": ["non-text-content", "Contenido no textual", "Las imágenes y otros contenidos no textuales necesitan una alternativa adecuada a su función."],
+  "1.2.1": ["audio-only-and-video-only-prerecorded", "Audio o video pregrabado", "El contenido solo visual o solo sonoro necesita una alternativa equivalente."],
+  "1.2.2": ["captions-prerecorded", "Subtítulos pregrabados", "Los videos pregrabados con audio necesitan subtítulos para el diálogo y los sonidos relevantes."],
+  "1.3.1": ["info-and-relationships", "Información y relaciones", "El lector de pantalla debe poder identificar la estructura y las relaciones que se muestran visualmente."],
+  "1.3.4": ["orientation", "Orientación", "El contenido debe poder usarse en vertical y horizontal, salvo que una orientación sea esencial."],
+  "1.3.5": ["identify-input-purpose", "Propósito de los campos", "El navegador debe poder reconocer el propósito de los campos comunes de datos personales."],
+  "1.4.1": ["use-of-color", "Uso del color", "La información debe poder entenderse mediante una señal adicional al color."],
+  "1.4.2": ["audio-control", "Control del audio", "El audio automático de más de tres segundos debe poder pausarse, detenerse o ajustarse por separado."],
+  "1.4.3": ["contrast-minimum", "Contraste mínimo", "El texto debe distinguirse de su fondo. El mínimo depende del tamaño y grosor del texto."],
+  "1.4.4": ["resize-text", "Ampliación del texto", "Debe ser posible ampliar el texto hasta el 200 % y seguir usando el contenido."],
+  "1.4.12": ["text-spacing", "Espaciado del texto", "Aumentar el espaciado del texto debe conservar el contenido y los controles utilizables."],
+  "2.1.1": ["keyboard", "Teclado", "Las funciones deben poder usarse con el teclado, salvo cuando dependan de la trayectoria del movimiento."],
+  "2.1.3": ["keyboard-no-exception", "Teclado sin excepciones", "Todas las funciones deben poder realizarse mediante el teclado."],
+  "2.2.1": ["timing-adjustable", "Tiempo ajustable", "Quien necesita más tiempo debe poder ajustar, desactivar o ampliar un límite de tiempo cuando corresponda."],
+  "2.2.2": ["pause-stop-hide", "Pausar, detener u ocultar", "El movimiento o las actualizaciones automáticas deben poder controlarse cuando interfieren con la lectura."],
+  "2.4.1": ["bypass-blocks", "Evitar bloques repetidos", "Debe haber una forma de saltar la navegación u otros bloques que se repiten entre páginas."],
+  "2.4.2": ["page-titled", "Título de la página", "La página necesita un título que describa su tema o propósito."],
+  "2.4.4": ["link-purpose-in-context", "Propósito del enlace", "El texto del enlace o su contexto debe permitir entender a dónde lleva."],
+  "2.5.3": ["label-in-name", "Etiqueta dentro del nombre", "El nombre accesible debe incluir el texto que aparece como etiqueta visible."],
+  "2.5.8": ["target-size-minimum", "Tamaño mínimo del objetivo", "Los controles necesitan un área de interacción o una separación suficiente, según el criterio."],
+  "3.1.1": ["language-of-page", "Idioma de la página", "El idioma principal debe declararse para que el lector de pantalla use la pronunciación adecuada."],
+  "3.1.2": ["language-of-parts", "Idioma de las partes", "Los pasajes en otro idioma deben identificarse cuando corresponda para que se pronuncien correctamente."],
+  "3.3.2": ["labels-or-instructions", "Etiquetas o instrucciones", "Los campos que piden datos necesitan etiquetas o instrucciones que indiquen qué se debe ingresar."],
+  "4.1.2": ["name-role-value", "Nombre, función y valor", "Las tecnologías de apoyo deben poder identificar el propósito, tipo y estado de los controles."]
+};
+const pendingExplanations = new Map();
 
 let latest;
 let baseline = readBaseline();
@@ -253,6 +280,117 @@ function findingPreview(finding, scan, description) {
   return details;
 }
 
+function ruleLink(title, url, id) {
+  const link = create("a", title);
+  link.id = id;
+  link.href = url;
+  link.addEventListener("click", event => {
+    if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) departingRule = link;
+  });
+  return link;
+}
+
+function findingRules(finding) {
+  const content = create("section", "", "finding-explanation");
+  const pending = finding.status === "review";
+  content.append(create("h6", pending ? "Qué hay que verificar" : "Qué detectó la auditoría"));
+  if (finding.contrast) {
+    const { ratio, minimum } = finding.contrast;
+    content.append(create("p", "Contraste medido entre texto y fondo " + ratio + ":1." +
+      (minimum ? " Mínimo indicado para este elemento " + minimum + ":1." : "")));
+  }
+  if (pending) content.append(create("p", "La comprobación automática requiere una revisión manual para confirmar si existe una barrera."));
+  if (finding.criteria.length) {
+    const rules = create("div");
+    for (const [index, code] of finding.criteria.entries()) {
+      const [anchor, title, explanation] = wcagCriteria[code] || [];
+      const criterion = create("p");
+      const label = "WCAG 2.2 " + code + (title ? " · " + title : "");
+      const standard = "https://www.w3.org/TR/WCAG22/";
+      criterion.append(ruleLink(label, anchor ? standard + "#" + anchor : standard, "criterion-" + finding.id + "-" + index));
+      if (explanation) criterion.append(document.createTextNode(" " + explanation));
+      rules.append(criterion);
+    }
+    content.append(rules);
+  }
+  if (finding.help) content.append(ruleLink(
+    "Consultar la regla", finding.help, "rule-" + finding.id
+  ));
+  return content;
+}
+
+function requestFindingExplanation(finding, report) {
+  const pending = pendingExplanations.get(finding);
+  if (pending) return pending;
+  const { id, rule, status, criteria, element, contrast } = finding;
+  const region = Object.hasOwn(regionLabels, finding.location?.region) ? finding.location.region : undefined;
+  const request = fetch(apiOrigin + "/api/recommendations/url", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, rule, status, criteria, element, region, contrast }),
+    signal: AbortSignal.timeout(55000)
+  }).then(async response => {
+    const result = await response.json();
+    if (!response.ok) return { message: result.error || "La explicación no está disponible. Puedes volver a intentarlo." };
+    const advice = result.recommendations?.find(item => item.findingId === id && item.problem);
+    if (advice) {
+      report.ai.recommendations.push(advice);
+      if (latest === report) saveAuditSession();
+      return { advice };
+    }
+    return { message: "La IA no devolvió una explicación. Puedes volver a intentarlo." };
+  }).catch(() => ({ message: "No se pudo obtener la explicación con IA. Puedes volver a intentarlo." }))
+    .finally(() => pendingExplanations.delete(finding));
+  pendingExplanations.set(finding, request);
+  return request;
+}
+
+function findingAdvice(finding, advice, report) {
+  const details = create("details", "", "finding-explanation");
+  details.id = "ai-advice-" + finding.id;
+  const content = create("div");
+  details.append(create("summary", "Explicación y corrección con IA"), content);
+  const paragraph = (label, text) => {
+    const line = create("p");
+    line.append(create("strong", label + " "), document.createTextNode(text));
+    return line;
+  };
+  function showAdvice(result) {
+    content.replaceChildren();
+    if (result.problem) content.append(paragraph("Qué ocurre.", result.problem));
+    content.append(paragraph("A quién afecta.", result.impact),
+      paragraph(finding.status === "review" ? "Qué corregir si se confirma." : "Cómo corregirlo.", result.correction));
+    if (result.example) content.append(create("pre", result.example));
+    content.append(paragraph("Cómo verificarlo.", result.verification));
+  }
+  if (advice) {
+    showAdvice(advice);
+  } else {
+    const button = create("button", "Generar explicación con IA", "secondary");
+    button.type = "button";
+    const feedback = create("p", "", "hint");
+    feedback.setAttribute("role", "status");
+    content.append(button, feedback);
+    async function showRequest(request, fromButton = false) {
+      const returnFocus = fromButton && document.activeElement === button;
+      button.disabled = true;
+      feedback.textContent = "Generando la explicación de este hallazgo.";
+      const result = await request;
+      if (result.advice) {
+        const hadFocus = returnFocus && (document.activeElement === button || document.activeElement === document.body);
+        showAdvice(result.advice);
+        if (hadFocus) details.querySelector("summary").focus();
+      } else {
+        feedback.textContent = result.message;
+        button.disabled = false;
+      }
+    }
+    button.addEventListener("click", () => showRequest(requestFindingExplanation(finding, report), true));
+    const pending = pendingExplanations.get(finding);
+    if (pending) void showRequest(pending);
+  }
+  return details;
+}
+
 function renderFinding(list, finding, recommendations, scan) {
   const entry = create("li");
   const header = create("header", "", "finding-header");
@@ -269,6 +407,7 @@ function renderFinding(list, finding, recommendations, scan) {
   else if (finding.location?.visible === false && finding.location.scope === "element") {
     entry.append(create("p", "El elemento no era visible en el estado auditado.", "hint"));
   }
+  entry.append(findingRules(finding), findingAdvice(finding, recommendations.get(finding.id), latest));
 
   const actions = create("div", "", "actions finding-action");
   const selector = finding.location?.selector || finding.target;
@@ -315,26 +454,6 @@ function renderFinding(list, finding, recommendations, scan) {
     fragment.append(create("summary", "Ver fragmento detectado"), create("pre", finding.fragment));
     entry.append(fragment);
   }
-  if (finding.contrast) entry.append(create("p", "Contraste medido " + finding.contrast.ratio + ":1." +
-    (finding.contrast.minimum ? " Mínimo para este elemento " + finding.contrast.minimum + ":1." : "")));
-  if (finding.help) {
-    const link = create("a", "Consultar la regla");
-    link.id = "rule-" + finding.id;
-    link.href = finding.help;
-    link.addEventListener("click", event => {
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) departingRule = link;
-    });
-    entry.append(link);
-  }
-  const advice = recommendations.get(finding.id);
-  if (advice) {
-    const content = create("details");
-    content.id = "ai-advice-" + finding.id;
-    content.append(create("summary", "Recomendación de IA"), create("p", advice.impact), create("p", advice.correction));
-    if (advice.example) content.append(create("pre", advice.example));
-    content.append(create("p", "Verificación sugerida. " + advice.verification));
-    entry.append(content);
-  }
   list.append(entry);
 }
 
@@ -365,10 +484,10 @@ function renderResults() {
   const results = el("url-results");
   results.replaceChildren();
   const messages = {
-    generated: "OpenAI generó recomendaciones para los hallazgos priorizados. Valida cada corrección en la página.",
-    "not-configured": "Las recomendaciones de IA están pendientes de configuración. El diagnóstico técnico está disponible.",
-    unavailable: "El proveedor de IA no respondió. El diagnóstico técnico está disponible.",
-    "no-findings": "La IA requiere hallazgos técnicos para sugerir correcciones."
+    generated: "Los hallazgos priorizados incluyen una explicación con IA. Puedes solicitarla en cualquier otro hallazgo.",
+    "not-configured": "La explicación con IA requiere configuración. Las reglas y la evidencia técnica están disponibles.",
+    unavailable: "La IA no respondió al terminar el análisis. Puedes volver a solicitar una explicación en cada hallazgo.",
+    "no-findings": "Puedes solicitar una explicación con IA en los hallazgos que requieran revisión manual."
   };
   el("ia-status").textContent = messages[latest.ai.status];
   const recommendations = new Map(latest.ai.recommendations.map(advice => [advice.findingId, advice]));
