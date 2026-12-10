@@ -105,9 +105,10 @@ async function locateFindings(page, findings, deadline) {
           }
         }
         const verifiedPath = path.join(" > ");
+        const visibleText = scope === "element" && element.childElementCount <= 4 && !regionOrder.has(element) &&
+          !element.isContentEditable && !element.matches("input, select, textarea") ? compact(element.innerText) : "";
         const label = named(element) || compact(element.labels?.[0]?.textContent) ||
-          compact(element.getAttribute("alt")) || compact(element.getAttribute("title")) ||
-          (element.matches("button, a, h1, h2, h3, h4, h5, h6, summary") ? compact(element.textContent) : "");
+          compact(element.getAttribute("alt")) || compact(element.getAttribute("title")) || visibleText;
         const type = element.localName === "input" ? element.type : null;
         const container = element.parentElement?.closest(regions) || document.body;
         const similar = [...(container?.getElementsByTagName(element.localName) || [])]
