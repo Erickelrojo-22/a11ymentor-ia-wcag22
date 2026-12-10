@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { downloadAsset, downloadPage, publicHttpsUrl, publicIPv4 } from "../network.mjs";
 import { openBrowser, scanPage } from "../scan.mjs";
-import { defaultOpenAIModel, htmlFindings, recommend } from "../recommend.mjs";
+import { auditFinding, defaultOpenAIModel, htmlFindings, recommend, recommendFindings } from "../recommend.mjs";
 
 test("admite dominios HTTPS públicos y conserva una lista opcional", () => {
   const hosts = new Set(["demo.example"]);
@@ -56,7 +56,8 @@ test("la IA recibe evidencia estructurada y el informe técnico sigue disponible
     location: { region: "form", heading: "Título privado" } }];
   const scans = [{ url: "https://sitioprivado.example", findings }];
   assert.equal((await recommend(scans, {})).status, "not-configured");
-  const advice = { findingId: "p1-h1", impact: "Impacto", correction: "Corrección", example: "", verification: "Prueba" };
+  const advice = { findingId: "p1-h1", problem: "El botón necesita un nombre según WCAG 4.1.2.",
+    impact: "Impacto", correction: "Corrección", example: "", verification: "Prueba" };
   const response = await recommend(scans, {
     key: "test", send: async (url, options) => {
       assert.equal(url, "https://api.openai.com/v1/responses");
@@ -66,6 +67,7 @@ test("la IA recibe evidencia estructurada y el informe técnico sigue disponible
       assert.equal(request.text.format.type, "json_schema");
       assert.equal(request.text.format.strict, true);
       assert.equal(request.store, false);
+      assert.ok(request.text.format.schema.properties.recommendations.items.required.includes("problem"));
       assert.equal(JSON.parse(request.input)[0].region, "form");
       assert.ok(!options.body.includes("privado"));
       const recommendations = [advice, { ...advice, findingId: "invented" }];
@@ -78,6 +80,25 @@ test("la IA recibe evidencia estructurada y el informe técnico sigue disponible
   assert.equal((await recommend(scans, { key: "test", send: async () => ({ ok: true, json: async () => ({
     status: "incomplete"
   }) }) })).status, "unavailable");
+});
+
+test("un hallazgo pendiente admite una explicación individual sin enviar capturas ni fragmentos", async () => {
+  const finding = { id: "p2-h18", status: "review", rule: "color-contrast", element: "span", criteria: ["1.4.3"],
+    region: "form", contrast: { ratio: 2.1, minimum: 4.5 }, fragment: "texto de la página", image: "captura" };
+  const advice = { findingId: finding.id, problem: "Revisa el contraste en el elemento.", impact: "Puede dificultar la lectura.",
+    correction: "Si se confirma, ajusta el contraste.", example: "", verification: "Mide el contraste sobre el fondo real." };
+  const result = await recommendFindings([auditFinding(finding)], { key: "test", send: async (_, options) => {
+    const { instructions, input } = JSON.parse(options.body);
+    assert.match(instructions, /Para status review explica qué queda por verificar/);
+    assert.deepEqual(JSON.parse(input), [{ id: finding.id, rule: finding.rule, status: "review",
+      criteria: ["1.4.3"], elements: ["span"], region: "form", contrast: finding.contrast }]);
+    return { ok: true, json: async () => ({ status: "completed", output: [
+      { type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify({ recommendations: [advice] }) }] }
+    ] }) };
+  } });
+  assert.deepEqual(result.recommendations, [advice]);
+  assert.throws(() => auditFinding({ ...finding, contrast: { ratio: "inválido" } }));
+  assert.throws(() => auditFinding({ ...finding, rule: "regla con texto libre" }));
 });
 
 test("las recomendaciones de HTML solo reciben datos de reglas conocidas y tipos de elemento", () => {
