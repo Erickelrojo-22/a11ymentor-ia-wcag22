@@ -296,8 +296,9 @@ function findingRules(finding) {
   content.append(create("h6", pending ? "Qué hay que verificar" : "Qué detectó la auditoría"));
   if (finding.contrast) {
     const { ratio, minimum } = finding.contrast;
-    content.append(create("p", "Contraste medido entre texto y fondo " + ratio + ":1." +
-      (minimum ? " Mínimo indicado para este elemento " + minimum + ":1." : "")));
+    const measure = ratio >= 1 ? "Contraste medido entre texto y fondo " + ratio + ":1." :
+      "La comprobación automática dejó el contraste sin medir.";
+    content.append(create("p", measure + (minimum ? " Mínimo indicado para este elemento " + minimum + ":1." : "")));
   }
   if (pending) content.append(create("p", "La comprobación automática requiere una revisión manual para confirmar si existe una barrera."));
   if (finding.criteria.length) {
