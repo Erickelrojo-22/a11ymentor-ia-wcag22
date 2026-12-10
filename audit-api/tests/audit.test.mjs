@@ -97,6 +97,7 @@ test("un hallazgo pendiente admite una explicación individual sin enviar captur
     ] }) };
   } });
   assert.deepEqual(result.recommendations, [advice]);
+  assert.deepEqual(auditFinding({ ...finding, contrast: { ratio: 0, minimum: 4.5 } }).contrast, { ratio: null, minimum: 4.5 });
   assert.throws(() => auditFinding({ ...finding, contrast: { ratio: "inválido" } }));
   assert.throws(() => auditFinding({ ...finding, rule: "regla con texto libre" }));
 });
