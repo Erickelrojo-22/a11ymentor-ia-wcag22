@@ -171,6 +171,8 @@ textarea { resize: vertical; }
   font-size: .88rem;
   line-height: 1.45;
   background: var(--surface-alt);
+  white-space: pre;
+  overflow-wrap: normal;
 }
 
 .choices { display: grid; gap: .25rem; }
@@ -408,6 +410,9 @@ dialog::backdrop { background: rgb(15 28 23 / .55); }
 .findings li.prio-alta { border-inline-start-color: var(--danger); }
 .findings li.prio-media { border-inline-start-color: var(--warn); }
 .findings li p { margin-top: .35rem; }
+.finding-selector { overflow-wrap: anywhere; }
+.finding-action { margin-block: .4rem; }
+@media print { .finding-action { display: none; } }
 .finding-meta { color: var(--muted); font-weight: 650; font-size: .88rem; }
 .finding-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
 .tag {

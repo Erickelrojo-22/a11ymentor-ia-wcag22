@@ -133,7 +133,55 @@ function accessibleTextForControl(element, namedElements) {
   return element.getAttribute("title")?.trim() || "";
 }
 
-function locateSourceElement(element, forms) {
+function parseLocatedSource(source) {
+  let marker = "data-a11y-source-offset";
+  const lowerSource = source.toLowerCase();
+  while (lowerSource.includes(marker)) marker += "-x";
+  const tokens = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<([a-z][\w:.-]*)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+  const rawText = new Set(["script", "style", "title", "textarea", "iframe", "xmp", "noembed", "noframes"]);
+  const ranges = [];
+  const parts = [];
+  let end = 0;
+  for (let token; (token = tokens.exec(source));) {
+    if (!token[1]) continue;
+    const name = token[1].toLowerCase();
+    const start = token.index;
+    const tag = token[0];
+    parts.push(source.slice(end, start));
+    const safeTag = tag.replace(/"[^"]*"|'[^']*'|\s(on[a-z]+)\s*=/gi,
+      (value, handler) => handler ? " data-a11y-" + handler + "=" : value);
+    parts.push(safeTag.replace(/^<[^\s/>]+/, opening => opening + ` ${marker}="${ranges.length}"`));
+    end = tokens.lastIndex;
+    ranges.push({ start, end, name });
+    if (name === "plaintext") break;
+    if (rawText.has(name)) {
+      const closing = new RegExp(`</${name}(?=[\\s/>])`, "gi");
+      closing.lastIndex = end;
+      const match = closing.exec(source);
+      if (!match) break;
+      tokens.lastIndex = match.index;
+    }
+  }
+  parts.push(source.slice(end));
+  const doc = new DOMParser().parseFromString(parts.join(""), "text/html");
+  const sourceRanges = new WeakMap();
+  for (const element of doc.querySelectorAll("[" + marker + "]")) {
+    const range = ranges[Number(element.getAttribute(marker))];
+    element.removeAttribute(marker);
+    if (range?.name === element.localName.toLowerCase()) sourceRanges.set(element, range);
+  }
+  return { doc, sourceRanges };
+}
+
+function sourcePosition(source, range) {
+  const newline = source.lastIndexOf("\n", range.start - 1);
+  return {
+    start: range.start, end: range.end,
+    line: source.slice(0, range.start).split("\n").length, column: range.start - newline
+  };
+}
+
+function locateSourceElement(element, forms, source, range) {
   const trail = [];
   for (let node = element; node; node = node.parentElement) {
     const idSelector = node.id && "#" + CSS.escape(node.id);
@@ -154,21 +202,17 @@ function locateSourceElement(element, forms) {
   const section = form ? "Formulario " + (forms.indexOf(form) + 1)
     : regionNames[region?.localName] || "Documento HTML";
   const label = (form || region)?.querySelector("legend, h1, h2, h3, h4, h5, h6")?.textContent.trim().slice(0, 90);
-  const snippet = element.cloneNode(false).outerHTML.replace(/<\/[^>]+>$/, "")
+  const snippet = range ? source.slice(range.start, range.end) : element.cloneNode(false).outerHTML.replace(/<\/[^>]+>$/, "")
     .replace(/\sdata-a11y-(on[a-z]+)=/gi, " $1=");
   return {
     section: label ? section + " · " + label : section, selector: trail.join(" > "),
-    snippet: snippet.length > 360 ? snippet.slice(0, 360) + "…" : snippet, element: element.localName
+    snippet: snippet.length > 360 ? snippet.slice(0, 360) + "…" : snippet, element: element.localName,
+    position: range ? sourcePosition(source, range) : null
   };
 }
 
 function inspectSource(source) {
-  // Rewrite inline on* event attributes before DOMParser so inert inspection never triggers CSP inline-handler warnings.
-  const safeSource = source.replace(/<[^>]+>/g, tag =>
-    tag.replace(/\s(on[a-z]+)\s*=/gi, " data-a11y-$1=")
-  );
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(safeSource, "text/html");
+  const { doc, sourceRanges } = parseLocatedSource(source);
   const tree = doc;
 
   const names = new Map();
@@ -190,7 +234,8 @@ function inspectSource(source) {
   const media = [...tree.querySelectorAll("video, audio")];
   const locations = {};
   function locate(rule, items) {
-    if (items.length) locations[rule] = [...new Set(items)].slice(0, 6).map(item => locateSourceElement(item, forms));
+    if (items.length) locations[rule] = [...new Set(items)].slice(0, 6)
+      .map(item => locateSourceElement(item, forms, source, sourceRanges.get(item)));
     return items.length;
   }
 
@@ -331,7 +376,13 @@ function inspectSource(source) {
   const removesOutline = locate("WCAG-09", [...outlineStyles, ...inlineOutline]) > 0;
   for (const [index, style] of outlineStyles.slice(0, 6).entries()) {
     const match = outlineRule.exec(style.textContent);
-    locations["WCAG-09"][index].snippet = match[0].trim().slice(0, 360);
+    const location = locations["WCAG-09"][index];
+    const range = sourceRanges.get(style);
+    location.snippet = match[0].trim().slice(0, 360);
+    if (range && source.startsWith(match[0], range.end + match.index)) {
+      const start = range.end + match.index;
+      location.position = sourcePosition(source, { start, end: start + match[0].length });
+    }
   }
 
   // 2.2.2 / 2.3.1 / 2.3.3 Motion / marquee / blink / meta refresh

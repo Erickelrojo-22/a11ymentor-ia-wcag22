@@ -176,7 +176,7 @@ function renderComparison() {
   }
 }
 
-function renderFinding(list, finding, recommendations) {
+function renderFinding(list, finding, recommendations, pageUrl) {
   const entry = create("li");
   entry.append(create("strong", finding.title));
   entry.append(create("p", [finding.criteria.length ? "WCAG " + finding.criteria.join(", ") : "Regla " + finding.rule,
@@ -184,13 +184,46 @@ function renderFinding(list, finding, recommendations) {
   if (finding.location) {
     const regions = { form: "Formulario", main: "Contenido principal", nav: "Navegación", aside: "Contenido complementario",
       header: "Cabecera", footer: "Pie de página", section: "Sección", article: "Artículo", dialog: "Diálogo", head: "Cabecera del HTML" };
-    const { region, position, heading } = finding.location;
-    entry.append(create("p", "Ubicación. " + (regions[region] ?? "Sección") + " " + position + (heading ? " · " + heading : "")));
+    const { region, position, heading, label } = finding.location;
+    if (region) entry.append(create("p", "Ubicación. " + (regions[region] ?? "Sección") + " " + position + (heading ? " · " + heading : "")));
+    if (label && label !== heading) entry.append(create("p", "Nombre del elemento. " + label));
   }
-  if (finding.target) {
+  const selector = finding.location?.selector || finding.target;
+  if (selector) {
     const evidence = create("p", "Selector en la página ");
-    evidence.append(create("code", finding.target));
+    const code = create("code", selector, "finding-selector");
+    evidence.append(code);
     entry.append(evidence);
+    const actions = create("div", "", "actions finding-action");
+    if (!selector.includes(" → ")) {
+      const copy = create("button", "Copiar selector", "secondary");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(selector);
+          status.textContent = "Selector copiado. Pégalo en la búsqueda del inspector de elementos.";
+        } catch {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          status.textContent = "Selector seleccionado para copiar.";
+        }
+      });
+      actions.append(copy);
+    }
+    const url = new URL(pageUrl);
+    const anchor = finding.location?.anchor;
+    const targetHash = anchor ? "#" + encodeURIComponent(anchor.id) : null;
+    const useAnchor = targetHash && (!url.hash || url.hash === targetHash);
+    if (useAnchor) url.hash = targetHash;
+    const open = create("a", useAnchor ? (anchor.exact ? "Abrir en el elemento" : "Abrir en la zona del elemento") : "Abrir página auditada");
+    open.href = url.href;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    actions.append(open);
+    entry.append(actions);
   }
   if (finding.fragment) {
     const fragment = create("details", "", "code-box");
@@ -286,7 +319,7 @@ function renderResults() {
         continue;
       }
       const list = create("ul", "", "findings");
-      for (const finding of matches) renderFinding(list, finding, recommendations);
+      for (const finding of matches) renderFinding(list, finding, recommendations, scan.finalUrl || scan.url);
       section.append(list);
     }
     section.append(manualReview(scan, index));

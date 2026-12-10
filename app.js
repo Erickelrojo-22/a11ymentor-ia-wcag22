@@ -34,6 +34,7 @@ let readingId = 0;
 let reading = false;
 let evaluationId = createId();
 let lastEvaluation = null;
+let sourceReturnId;
 
 function createId() {
   return "EV-" + Date.now().toString(36).toUpperCase();
@@ -213,6 +214,7 @@ function updateLiveIAPreview() {
 }
 
 function showStep(next, focus = true) {
+  if (next !== 1) $("return-to-finding").hidden = true;
   step = next;
   stages.forEach((stage, index) => { stage.hidden = index !== next; });
   navState();
@@ -261,6 +263,8 @@ function updateSource(name, html) {
 }
 
 function clearSource() {
+  sourceReturnId = undefined;
+  $("return-to-finding").hidden = true;
   readingId++;
   reading = false;
   source = null;
@@ -291,7 +295,7 @@ async function readFile() {
       return;
     }
     $("source-code").value = html;
-    updateSource(file.name, html);
+    updateSource(file.name, $("source-code").value);
   } catch {
     if (read !== readingId) return;
     reading = false;
@@ -303,8 +307,8 @@ async function readFile() {
 function applyPastedCode(silent) {
   const form = $("source-form");
   clearErrors(form);
-  const html = $("source-code").value.trim();
-  if (!html) {
+  const html = $("source-code").value;
+  if (!html.trim()) {
     if (!silent) {
       showErrors(form, [[true, "source-code", "Pega o escribe código HTML antes de inspeccionarlo."]]);
     }
@@ -345,6 +349,22 @@ function addDetail(list, title, text) {
   list.append(item);
 }
 
+function jumpToSource(position, buttonId) {
+  const editor = $("source-code");
+  if (!source || source.html !== editor.value) {
+    announce("El código cambió. Genera el informe de nuevo para volver a localizar el fragmento.");
+    return;
+  }
+  sourceReturnId = buttonId;
+  showStep(1, false);
+  $("return-to-finding").hidden = false;
+  editor.focus({ preventScroll: true });
+  editor.setSelectionRange(position.start, position.end);
+  editor.scrollTop = Math.max(0, position.line - 2) * parseFloat(getComputedStyle(editor).lineHeight);
+  editor.scrollIntoView({ block: "center" });
+  announce(`Fragmento seleccionado. Línea ${position.line}, columna ${position.column}.`);
+}
+
 function renderFindingsList(container, findings, recommendations = new Map()) {
   if (!findings.length) {
     container.append(make("p", "Las reglas WCAG 2.2 para este filtro no generaron alertas. Recuerda completar la verificación manual en el navegador."));
@@ -375,12 +395,21 @@ function renderFindingsList(container, findings, recommendations = new Map()) {
 
     item.append(meta, title, tags, evidence, reason, fix);
 
-    for (const location of finding.locations) {
+    for (const [index, location] of finding.locations.entries()) {
       const block = make("div", "", "code-box");
       const path = make("p", "Selector en el HTML ");
       path.append(make("code", location.selector));
-      block.append(make("p", "Ubicación. " + location.section), path,
+      const position = location.position;
+      const place = position ? `${location.section} · Línea ${position.line}, columna ${position.column}` : location.section;
+      block.append(make("p", "Ubicación. " + place), path,
         make("span", "Fragmento detectado", "code-box-title"), make("pre", location.snippet));
+      if (position) {
+        const jump = make("button", `Ver línea ${position.line} en el editor`, "secondary finding-action");
+        jump.type = "button";
+        jump.id = `source-jump-${finding.id}-${index}`;
+        jump.addEventListener("click", () => jumpToSource(position, jump.id));
+        block.append(jump);
+      }
       item.append(block);
     }
     if (!finding.locations.length) {
@@ -597,6 +626,7 @@ function filterReportFindings() {
 function downloadHtmlReport() {
   const copy = $("report").cloneNode(true);
   copy.querySelector("#html-ai-actions button")?.remove();
+  copy.querySelectorAll(".finding-action").forEach(control => control.remove());
   const reportHtml = copy.innerHTML;
   if (!reportHtml.trim()) return;
   const doc = `<!doctype html>
@@ -648,7 +678,10 @@ async function copyImprovementsPlan() {
     evaluation.allFindings.forEach((f, idx) => {
       lines.push(`${idx + 1}. [${f.priority} | WCAG ${f.wcag}] ${f.title}`);
       lines.push(`   Evidencia: ${f.evidence}`);
-      for (const location of f.locations) lines.push(`   Ubicación: ${location.section}, ${location.selector}`);
+      for (const location of f.locations) {
+        const line = location.position ? `, línea ${location.position.line}, columna ${location.position.column}` : "";
+        lines.push(`   Ubicación: ${location.section}, ${location.selector}${line}`);
+      }
       lines.push(`   Mejora: ${f.fix}`);
       const advice = recommendations.get(f.id);
       if (advice) {
@@ -708,6 +741,10 @@ function useForms() {
   });
 
   $("source").addEventListener("change", readFile);
+  $("return-to-finding").addEventListener("click", () => {
+    showStep(4, false);
+    ($(sourceReturnId) || $("report-title")).focus();
+  });
   $("apply-pasted-code").addEventListener("click", () => applyPastedCode(false));
   $("clear-source-code").addEventListener("click", () => {
     $("source-code").value = "";

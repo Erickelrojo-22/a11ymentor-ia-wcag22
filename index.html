@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://a11ymentor-audit-api.onrender.com http://localhost:3030; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>A11yMentor IA | Evaluación de accesibilidad web WCAG 2.2</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=shared-profile-1">
+  <link rel="stylesheet" href="styles.css?v=evidence-navigation-1">
   <script src="perfil.js?v=shared-profile-1" defer></script>
-  <script src="analysis.js?v=source-evidence-2" defer></script>
-  <script src="app.js?v=openai-1" defer></script>
+  <script src="analysis.js?v=evidence-navigation-1" defer></script>
+  <script src="app.js?v=evidence-navigation-1" defer></script>
 </head>
 <body class="professional">
   <a class="skip" href="#main">Saltar al contenido principal</a>
@@ -213,6 +213,7 @@
               <div class="field">
                 <label for="source-code">Código HTML del formulario o página (puedes pegar o editar)</label>
                 <p id="source-code-help" class="hint">Puedes pegar fragmentos de formularios (&lt;form&gt;...&lt;/form&gt;) o documentos HTML completos.</p>
+                <button type="button" id="return-to-finding" class="secondary" hidden>Volver al hallazgo</button>
                 <textarea id="source-code" class="code-editor" rows="10" spellcheck="false" aria-describedby="source-code-help" placeholder="<!doctype html>&#10;<html lang=&quot;es&quot;>&#10;...&#10;<form>...</form>"></textarea>
                 <div class="code-toolbar">
                   <button type="button" id="apply-pasted-code" class="secondary">Inspeccionar código escrito/pegado</button>
